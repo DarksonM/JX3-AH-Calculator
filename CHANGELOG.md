@@ -2,6 +2,10 @@
 
 由 GitHub Actions 根据最近 200 条提交自动维护；日期使用北京时间。价格更新也记录在此。
 
+## 2026-12-13 · de691c7
+
+update JX3BOX prices
+
 ## 2026-12-13 · 7568178
 
 审计数据流式构建，修复 Deploy 偶发 OOM（exit 134）
@@ -359,9 +363,5 @@ update JX3BOX prices
 update JX3BOX prices
 
 ## 2026-12-10 · ee7337e
-
-update JX3BOX prices
-
-## 2026-12-10 · dde36be
 
 update JX3BOX prices
