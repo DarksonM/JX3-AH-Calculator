@@ -7,6 +7,11 @@
  *
  * 口径：购买优先、缺货自造；商店辅料按目录价；成品/非商店材料缺报价不算落地。
  * 这是一次构建期计算，不在浏览器里跑 154×17×30。
+ *
+ * 内存：逐个小时快照流式处理，只保留每服/每配方的累计统计和最后一个快照。
+ * 早期版本会把每个快照的整份价格表深拷贝进数组（603 份 × 17 服 × 全部物品），
+ * 再保留 154×17×603 个 evaluate 结果，构建峰值超过 2.4 GB；在 GitHub Action
+ * 的 Node 20 上会随机触发 V8 OOM（exit 134），表现为 Deploy 步骤偶发失败。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +22,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TAX = 0.05;
 const daysDir = path.join(ROOT, 'data', 'price-history', 'days');
 
-function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
 function loadVm(file) {
   const sandbox = { window: {} };
   vm.createContext(sandbox);
@@ -60,22 +64,22 @@ function applyServer(target, delta) {
     if (!Object.keys(target[sid]).length) delete target[sid];
   }
 }
-function readPoints() {
+// 流式产生快照：每天以 base 起点，按 samples 顺序叠加增量，产出当天每个快照的
+// 价格视图（price-history 由 update-jx3-prices 按时间顺序追加）。调用方必须在
+// 下一次 next() 前用完当前值（价格表会被原地更新）。
+function* iteratePoints() {
   const files = fs.readdirSync(daysDir).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
-  const points = [];
   for (const file of files) {
     const day = JSON.parse(fs.readFileSync(path.join(daysDir, file), 'utf8'));
-    const prices = clone(day.base.prices || {});
-    const catalog = clone(day.base.catalogPrices || {});
-    points.push({ at: day.base.at, date: day.date, prices: clone(prices), catalog: clone(catalog) });
+    const prices = day.base.prices || {};
+    const catalog = day.base.catalogPrices || {};
+    yield { at: day.base.at, date: day.date, prices, catalog };
     for (const s of day.samples || []) {
       applyServer(prices, s.prices);
       applyFlat(catalog, s.catalogPrices);
-      points.push({ at: s.at, date: day.date, prices: clone(prices), catalog: clone(catalog) });
+      yield { at: s.at, date: day.date, prices, catalog };
     }
   }
-  points.sort((a, b) => a.at.localeCompare(b.at));
-  return points;
 }
 function pointForServer(point, sid) {
   return { at: point.at, quotes: point.prices[sid] || {}, catalog: point.catalog || {} };
@@ -136,24 +140,45 @@ function blockedByOf(recipe, point) {
   return [...new Set(arr)];
 }
 function main() {
-  const points = readPoints();
-  if (!points.length) throw new Error('没有 price-history 快照，先跑 backfill');
-  const last = points[points.length - 1];
-  // 预计算每个 server/point 的 evaluate
-  const evals = {}; // sid -> pointIndex -> recipeId -> ev
-  for (const sid of servers.map((s) => s.id)) {
-    evals[sid] = [];
-    points.forEach((p, t) => {
-      const point = pointForServer(p, sid);
-      const m = {};
+  // 每个 server/配方只保留累计统计与最后一个快照的结果：
+  //   n/ok/strictOk —— 快照覆盖情况，perEs —— 中位每精力，outPrices —— 成品报价序列
+  const accByServer = {};
+  for (const s of servers) {
+    const perServer = {};
+    for (const r of recipes) {
+      if (!outputOf(r)) continue;
+      perServer[r.id] = { n: 0, ok: 0, strictOk: 0, perEs: [], outPrices: [], cur: null };
+    }
+    accByServer[s.id] = perServer;
+  }
+  let pointCount = 0;
+  let last = null;
+  for (const point of iteratePoints()) {
+    last = point;
+    pointCount++;
+    for (const s of servers) {
+      const sid = s.id;
+      const prices = point.prices[sid] || {};
+      const view = pointForServer(point, sid);
+      const perServer = accByServer[sid];
       for (const r of recipes) {
         const out = outputOf(r);
         if (!out) continue;
-        m[r.id] = P.evaluate(out.item, point, TAX);
+        const acc = perServer[r.id];
+        const ev = P.evaluate(out.item, view, TAX);
+        acc.n++;
+        if (ev.ok) {
+          acc.ok++;
+          if (!ev.selfCraft) acc.strictOk++;
+          if (Number.isFinite(ev.perEnergy)) acc.perEs.push(ev.perEnergy);
+        }
+        const price = Number(prices[out.item]);
+        if (price > 0) acc.outPrices.push(price);
+        acc.cur = ev;
       }
-      evals[sid].push(m);
-    });
+    }
   }
+  if (!pointCount) throw new Error('没有 price-history 快照，先跑 backfill');
   // 每个产物在每个服最后节点报价覆盖
   const outCov = {};
   for (const r of recipes) {
@@ -166,7 +191,7 @@ function main() {
     }
     outCov[r.id] = n;
   }
-  const audit = { meta: { generatedAt: last.at, snapshots: points.length, servers: servers.length, tax: TAX, policy: 'vendor-first' }, servers: {} };
+  const audit = { meta: { generatedAt: last.at, snapshots: pointCount, servers: servers.length, tax: TAX, policy: 'vendor-first' }, servers: {} };
   for (const s of servers) {
     const sid = s.id;
     const server = { name: s.name, counts: { A: 0, B: 0, C: 0, feasible: 0, positive: 0 }, countsDefault: { A: 0, B: 0, C: 0, feasible: 0, positive: 0 }, countsLocal: { A: 0, B: 0, C: 0, feasible: 0, positive: 0 }, items: { quote: 0, vendor: 0, base: 0, missing: 0 }, recipes: {} };
@@ -180,15 +205,13 @@ function main() {
     for (const r of recipes) {
       const out = outputOf(r);
       if (!out) continue;
-      const rows = evals[sid].map((m) => m[r.id]).filter(Boolean);
-      const ok = rows.filter((ev) => ev.ok);
-      const strictOk = ok.filter((ev) => !ev.selfCraft);
-      const perEs = ok.map((ev) => ev.perEnergy).filter((x) => Number.isFinite(x));
-      const feas = rows.length ? strictOk.length / rows.length : 0;
-      const feasDefault = rows.length ? ok.length / rows.length : 0;
-      const cur = rows[rows.length - 1] || null;
-      const outPrices = points.map((p) => p.prices[sid] && p.prices[sid][out.item]).filter((x) => Number(x) > 0).map(Number);
-      const persistence = points.length ? outPrices.length / points.length : 0;
+      const acc = accByServer[sid][r.id];
+      const feas = acc.n ? acc.strictOk / acc.n : 0;
+      const feasDefault = acc.n ? acc.ok / acc.n : 0;
+      const cur = acc.cur;
+      const perEs = acc.perEs;
+      const outPrices = acc.outPrices;
+      const persistence = pointCount ? outPrices.length / pointCount : 0;
       const cv = cvOf(outPrices);
       const med = median(perEs);
       const stats = { feasibility: feas, outCov: outCov[r.id] || 0, persistence, cv, medianPerE: med };
@@ -232,7 +255,7 @@ function main() {
   }
   const text = '/* 构建期审计数据 · 由 scripts/build-audit-data.mjs 生成 */\nwindow.JX3Audit = ' + JSON.stringify(audit) + ';\n';
   fs.writeFileSync(path.join(ROOT, 'assets/audit-data.js'), text);
-  console.log('wrote assets/audit-data.js', JSON.stringify({ snapshots: points.length, servers: servers.length }));
+  console.log('wrote assets/audit-data.js', JSON.stringify({ snapshots: pointCount, servers: servers.length }));
   console.log('梦江南', audit.servers.s_mengjiangnan.counts);
   console.log('items', audit.servers.s_mengjiangnan.items);
 }
