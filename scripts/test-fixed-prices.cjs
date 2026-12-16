@@ -11,7 +11,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const sb = { window: {}, console };
+const storage = { raw: null, writes: 0 };
+const sb = {
+  window: {},
+  console,
+  localStorage: {
+    getItem: () => storage.raw,
+    setItem: (key, value) => { storage.raw = value; storage.writes += 1; },
+    removeItem: () => { storage.raw = null; }
+  }
+};
 vm.createContext(sb);
 const run = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sb);
 run('assets/data.js');
@@ -79,4 +88,52 @@ if (recipe) {
   assert.equal(out.unit, 123.45);
 }
 
-console.log('PASS: fixed prices default 40, priority, manual writeback, toggle, reset, output');
+// 9. 自动行情刷新只更新内存，不得写回整份用户状态
+// 模拟另一标签页刚把百染线固定价设为 9.99，本页内存仍是旧值 7.77。
+C.Store.setFixedPrice('bairanxian', 7.77, '手动');
+const otherTab = JSON.parse(storage.raw);
+otherTab.fixedPrices.bairanxian.v = 9.99;
+storage.raw = JSON.stringify(otherTab);
+storage.writes = 0;
+let saveCalls = 0;
+const originalSave = C.Store.save.bind(C.Store);
+C.Store.save = function () {
+  saveCalls += 1;
+  return originalSave();
+};
+try {
+  const appSource = fs.readFileSync(path.join(ROOT, 'assets/app.js'), 'utf8');
+  const start = appSource.indexOf('function mergePriceData(next) {');
+  const end = appSource.indexOf('\n  function renderAfterDataSync()', start);
+  assert.ok(start >= 0 && end > start, '找不到 mergePriceData');
+  sb.DATA = D;
+  sb.C = C;
+  sb.isDevDeployment = () => false;
+  sb.window.JX3Trends = { invalidate: () => {} };
+  const merge = vm.runInContext('(' + appSource.slice(start, end).trim() + ')', sb);
+  const nextBase = 123.45;
+  const next = {
+    meta: {
+      priceUpdatedAt: new Date(Date.now() + 60000).toISOString(),
+      catalogVersion: D.meta.catalogVersion,
+      seedVersion: D.meta.seedVersion
+    },
+    serverPrices: JSON.parse(JSON.stringify(D.serverPrices || {})),
+    items: D.items.map((it) => ({
+      id: it.id,
+      base: it.id === 'bairanxian' ? nextBase : it.base,
+      priceSource: it.priceSource
+    }))
+  };
+  assert.equal(merge(next), true, '应能合并新行情');
+  assert.equal(saveCalls, 0, '自动行情更新不得保存整份用户状态');
+  assert.equal(JSON.parse(storage.raw).fixedPrices.bairanxian.v, 9.99, '自动行情更新不得覆盖另一标签页的固定价');
+  assert.equal(C.Store.fixedPrice('bairanxian').v, 7.77, '本页内存中的固定价保持不变');
+  assert.equal(C.Calc.unitCost('bairanxian', { serverId: SID, basis: 'market' }).value, 7.77, '计算仍使用固定价');
+  assert.equal(D.items.find((i) => i.id === 'bairanxian').base, nextBase, '行情基准价仍更新到目录');
+  assert.equal(C.Store.state.items.find((i) => i.id === 'bairanxian').base, nextBase, '页面内存目录同步新基准价');
+} finally {
+  C.Store.save = originalSave;
+}
+
+console.log('PASS: fixed prices default 40, priority, manual writeback, toggle, reset, output, auto sync never overwrites');
