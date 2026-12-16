@@ -400,10 +400,12 @@
       });
     };
     apply(DATA.items);
-    // 页面当前读取的是 Store.state.items，必须一起更新，否则行情刷新后数值不变。
+    // 页面当前读取的是 Store.state.items，这里只同步内存里的目录基准价。
+    // 不能在自动行情刷新时调用 Store.save()：那会把整份用户状态写回本地，
+    // 若其他标签页刚设置/修改了固定价或手动价，会被本页旧状态覆盖成行情价。
+    // 固定价只在用户操作时落盘，计算始终通过 Store.fixedPrice 优先取固定价。
     if (C.Store && C.Store.state) {
       apply(C.Store.state.items);
-      C.Store.save();
     }
     // 行情更新只让走势数据重新校验 manifest，已加载的日期留在浏览器里，
     // 只补今天新增/变化的片段；不要 reset() 清空重载。
