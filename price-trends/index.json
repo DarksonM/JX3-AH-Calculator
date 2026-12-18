@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "timezone": "Asia/Shanghai",
+  "generatedAt": "2026-12-18T16:07:47+08:00",
+  "sourceUpdatedAt": "2026-12-18T16:07:47+08:00",
+  "catalogVersion": "v3.11-recipe-output",
+  "itemCount": 1117,
+  "maxDays": 7,
+  "servers": [
+    {
+      "id": "s_mengjiangnan",
+      "name": "梦江南",
+      "region": "电信一区"
+    },
+    {
+      "id": "s_pozhenzi",
+      "name": "破阵子",
+      "region": "双线一区"
+    },
+    {
+      "id": "s_dielianhua",
+      "name": "蝶恋花",
+      "region": "双线一区"
+    },
+    {
+      "id": "s_jiandan",
+      "name": "剑胆琴心",
+      "region": "双线一区"
+    },
+    {
+      "id": "s_youyuelun",
+      "name": "幽月轮",
+      "region": "双线一区"
+    },
+    {
+      "id": "s_longzheng",
+      "name": "龙争虎斗",
+      "region": "双线二区"
+    },
+    {
+      "id": "s_changancheng",
+      "name": "长安城",
+      "region": "双线二区"
+    },
+    {
+      "id": "s_douzhuang",
+      "name": "斗转星移",
+      "region": "电信一区"
+    },
+    {
+      "id": "s_qiankun",
+      "name": "乾坤一掷",
+      "region": "电信一区"
+    },
+    {
+      "id": "s_weiwo",
+      "name": "唯我独尊",
+      "region": "电信一区"
+    },
+    {
+      "id": "s_juedai",
+      "name": "绝代天骄",
+      "region": "电信五区"
+    },
+    {
+      "id": "s_tianeping",
+      "name": "天鹅坪",
+      "region": "电信五区"
+    },
+    {
+      "id": "s_feilong",
+      "name": "飞龙在天",
+      "region": "双线二区"
+    },
+    {
+      "id": "s_jiutian",
+      "name": "九天",
+      "region": "电信新区"
+    },
+    {
+      "id": "s_meijianxue",
+      "name": "眉间雪",
+      "region": "电信五区"
+    },
+    {
+      "id": "s_shanhai",
+      "name": "山海相逢",
+      "region": "电信五区"
+    },
+    {
+      "id": "s_aoxue",
+      "name": "傲血戰意",
+      "region": "双线三区"
+    }
+  ],
+  "days": [
+    {
+      "date": "2026-12-12",
+      "points": 27,
+      "baseAt": "2026-12-12T00:07:39+08:00",
+      "lastAt": "2026-12-12T23:38:06+08:00",
+      "hash": "7295be7c9aaf57de",
+      "bytes": 492362,
+      "serverBytes": 70864,
+      "dayFile": "days/2026-12-12.json",
+      "serverFile": "servers/{server}/2026-12-12.json"
+    },
+    {
+      "date": "2026-12-13",
+      "points": 28,
+      "baseAt": "2026-12-13T00:07:41+08:00",
+      "lastAt": "2026-12-13T23:07:49+08:00",
+      "hash": "8a27feea1331d617",
+      "bytes": 492695,
+      "serverBytes": 70860,
+      "dayFile": "days/2026-12-13.json",
+      "serverFile": "servers/{server}/2026-12-13.json"
+    },
+    {
+      "date": "2026-12-14",
+      "points": 25,
+      "baseAt": "2026-12-14T00:07:44+08:00",
+      "lastAt": "2026-12-14T23:07:40+08:00",
+      "hash": "453d2bed3074e6d6",
+      "bytes": 481300,
+      "serverBytes": 69688,
+      "dayFile": "days/2026-12-14.json",
+      "serverFile": "servers/{server}/2026-12-14.json"
+    },
+    {
+      "date": "2026-12-15",
+      "points": 27,
+      "baseAt": "2026-12-15T00:07:45+08:00",
+      "lastAt": "2026-12-15T23:07:42+08:00",
+      "hash": "2bb748955d90decd",
+      "bytes": 503132,
+      "serverBytes": 71782,
+      "dayFile": "days/2026-12-15.json",
+      "serverFile": "servers/{server}/2026-12-15.json"
+    },
+    {
+      "date": "2026-12-16",
+      "points": 37,
+      "baseAt": "2026-12-16T00:07:42+08:00",
+      "lastAt": "2026-12-16T23:07:59+08:00",
+      "hash": "1784ade16ed46946",
+      "bytes": 498831,
+      "serverBytes": 70287,
+      "dayFile": "days/2026-12-16.json",
+      "serverFile": "servers/{server}/2026-12-16.json"
+    },
+    {
+      "date": "2026-12-17",
+      "points": 38,
+      "baseAt": "2026-12-17T00:07:39+08:00",
+      "lastAt": "2026-12-17T23:07:39+08:00",
+      "hash": "1146b05bc944229a",
+      "bytes": 490099,
+      "serverBytes": 69385,
+      "dayFile": "days/2026-12-17.json",
+      "serverFile": "servers/{server}/2026-12-17.json"
+    },
+    {
+      "date": "2026-12-18",
+      "points": 17,
+      "baseAt": "2026-12-18T00:07:46+08:00",
+      "lastAt": "2026-12-18T16:07:47+08:00",
+      "hash": "e9ea1b1e3f25d059",
+      "bytes": 322365,
+      "serverBytes": 48904,
+      "dayFile": "days/2026-12-18.json",
+      "serverFile": "servers/{server}/2026-12-18.json"
+    }
+  ]
+}

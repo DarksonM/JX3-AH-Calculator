@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f5f5f5">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <meta name="app-version" content="fa3f6af83b">
+  <meta name="app-build" content="2026-12-18T19:22:19+11:00">
+  <meta name="app-release" content="2026-11-19-stones">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="物价助手">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="application-name" content="剑网三物价助手">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+  <link rel="apple-touch-icon-precomposed" sizes="180x180" href="icons/icon-180.png">
+  <meta name="description" content="剑网3 苍生铸世 50 级生活技艺成本与精力收益计算器：服务器行情、配方编辑、材料成本、采集与制造精力收益对比。">
+  <title>剑网三物价助手 · 剑网3 生活技艺成本与精力收益计算器</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23E10600'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='white' font-family='PingFang SC, sans-serif'%3E账%3C/text%3E%3C/svg%3E">
+  <style>
+/* ------------------------------------------------------------------ */
+/* Boot loader                                                        */
+/* ------------------------------------------------------------------ */
+body.booting { overflow: hidden; }
+
+.boot-loader {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  z-index: 20000;
+  display: -webkit-box;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  justify-content: center;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(232, 84, 62, 0.14), transparent 46%),
+    radial-gradient(circle at 78% 72%, rgba(69, 163, 255, 0.10), transparent 42%),
+    #020817;
+  color: #f8fafc;
+  opacity: 1;
+  transition: opacity 300ms ease;
+}
+
+.boot-loader.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 300ms ease, visibility 0s linear 300ms;
+}
+
+.boot-loader__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px;
+  text-align: center;
+}
+
+.boot-loader__ring {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+}
+
+.boot-loader__ring::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.14);
+  border-top-color: #e8543e;
+  border-right-color: #e8b44a;
+  animation: boot-spin 1.05s linear infinite;
+}
+
+.boot-loader__mark {
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #ef4a36, #a80f08);
+  color: #fff8ec;
+  font-family: "Songti SC", "Songti TC", serif;
+  font-size: 38px;
+  font-weight: 900;
+  box-shadow: 0 12px 30px rgba(200, 16, 46, 0.35);
+}
+
+.boot-loader__name {
+  margin-top: 20px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.boot-loader__sub {
+  margin-top: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: #7f9bbc;
+}
+
+.boot-loader__status {
+  margin-top: 26px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.boot-loader__bar {
+  margin-top: 12px;
+  width: 220px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.boot-loader__bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #e8543e, #e8b44a 58%, #e8543e);
+  background-size: 220% 100%;
+  transition: width 0.25s ease;
+  animation: boot-bar 1.4s linear infinite;
+}
+
+.boot-loader__hint {
+  margin-top: 12px;
+  font-size: 11px;
+  color: #64748b;
+  max-width: 300px;
+  line-height: 1.5;
+}
+
+.boot-loader__progress {
+  margin-top: 14px;
+  width: 260px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+#boot-stage {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.boot-loader__progress b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: #e8b44a;
+}
+
+.boot-loader__progress small {
+  min-width: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #64748b;
+}
+
+.boot-loader__diag {
+  margin-top: 12px;
+  width: 300px;
+  padding: 10px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.35);
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.boot-loader__diag[hidden] { display: none; }
+.boot-loader__diag b { color: #e2e8f0; font-weight: 600; }
+.boot-loader__diag .copy {
+  margin-top: 8px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 6px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 11px;
+}
+html.light .boot-loader__diag {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+html.light .boot-loader__diag b { color: #0f172a; }
+html.light .boot-loader__diag .copy { color: #334155; border-color: #cbd5e1; }
+
+.boot-loader__retry {
+  margin-top: 16px;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid #2a3b55;
+  background: #0b1424;
+  color: #f5f1e8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.boot-loader__retry:hover { background: #13203a; }
+
+.boot-loader.is-stalled .boot-loader__ring::before {
+  animation: none;
+  border-color: rgba(232, 84, 62, 0.35);
+}
+
+.boot-loader.is-stalled .boot-loader__bar i {
+  width: 100%;
+  opacity: 0.35;
+  animation: none;
+}
+
+html.light .boot-loader {
+  background:
+    radial-gradient(circle at 50% 34%, rgba(200, 16, 46, 0.08), transparent 46%),
+    radial-gradient(circle at 78% 72%, rgba(29, 111, 224, 0.07), transparent 42%),
+    #f5f5f5;
+  color: #0f172a;
+}
+html.light .boot-loader__ring::before { border-color: #e2e8f0; border-top-color: #c8102e; border-right-color: #d99a2b; }
+html.light .boot-loader__sub { color: #64748b; }
+html.light .boot-loader__status { color: #475569; }
+html.light .boot-loader__bar { background: #e2e8f0; }
+html.light .boot-loader__hint { color: #94a3b8; }
+html.light .boot-loader__retry { background: #ffffff; border-color: #cbd5e1; color: #0f172a; }
+html.light .boot-loader__retry:hover { background: #f1f5f9; }
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+@keyframes boot-bar {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-loader__ring::before,
+  .boot-loader__bar i { animation: none; }
+}
+  </style>
+  <noscript><style>#boot-loader{display:none!important}body.booting{overflow:auto!important}</style></noscript>
+</head>
+<body class="booting">
+  <div id="boot-loader" class="boot-loader" role="status" aria-live="polite" aria-busy="true">
+    <div class="boot-loader__inner">
+      <div class="boot-loader__ring" aria-hidden="true"><span class="boot-loader__mark">价</span></div>
+      <div class="boot-loader__name">剑网三物价助手</div>
+      <div class="boot-loader__sub">JX3 PRICE LEDGER</div>
+      <div class="boot-loader__status" id="boot-status">正在载入本服行情…</div>
+      <div class="boot-loader__bar" aria-hidden="true"><i id="boot-bar-fill"></i></div>
+      <div class="boot-loader__progress"><span id="boot-stage">准备加载</span><b id="boot-pct">0%</b><small id="boot-elapsed">0s</small></div>
+      <div class="boot-loader__hint" id="boot-hint">首次加载或更新后可能需要几秒</div>
+      <div class="boot-loader__diag" id="boot-diag" hidden>
+        <div id="boot-diag-text">正在收集加载信息…</div>
+        <button type="button" class="copy" id="boot-copy">复制诊断信息</button>
+      </div>
+      <button type="button" class="boot-loader__retry" id="boot-retry" hidden>重新加载</button>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var el = document.getElementById('boot-loader');
+    var bar = document.getElementById('boot-bar-fill');
+    var pctEl = document.getElementById('boot-pct');
+    var stageEl = document.getElementById('boot-stage');
+    var elapsedEl = document.getElementById('boot-elapsed');
+    var statusEl = document.getElementById('boot-status');
+    var hintEl = document.getElementById('boot-hint');
+    var diagEl = document.getElementById('boot-diag');
+    var diagText = document.getElementById('boot-diag-text');
+    var copyEl = document.getElementById('boot-copy');
+    var retry = document.getElementById('boot-retry');
+    var started = Date.now();
+    var done = false;
+    var progress = 0;
+    var total = 0;
+    var loaded = 0;
+    var failed = [];
+
+    function elapsed() { return Math.max(0, Math.round((Date.now() - started) / 1000)); }
+    function setStatus(text) { if (statusEl && text) statusEl.textContent = text; }
+    function setProgress(value, text) {
+      progress = Math.max(progress, Math.min(100, Number(value) || 0));
+      if (bar) bar.style.width = progress + '%';
+      if (pctEl) pctEl.textContent = Math.round(progress) + '%';
+      if (text) {
+        if (stageEl) stageEl.textContent = text;
+        setStatus(text);
+      }
+    }
+    function updateElapsed() {
+      if (elapsedEl && !done) elapsedEl.textContent = elapsed() + 's';
+    }
+
+    function resourceUrls() {
+      return Array.prototype.map.call(document.querySelectorAll('script[src], link[rel="stylesheet"]'), function (node) {
+        return node.src || node.href;
+      }).filter(Boolean);
+    }
+    function refreshResources() {
+      if (done || typeof performance === 'undefined' || !performance.getEntriesByType) return;
+      var urls = resourceUrls();
+      if (!urls.length) return;
+      total = urls.length;
+      var names = {};
+      performance.getEntriesByType('resource').forEach(function (entry) { names[entry.name] = true; });
+      loaded = urls.filter(function (url) { return names[url] || names[url.split('?')[0]]; }).length;
+      if (!done) {
+        setProgress(8 + Math.round((loaded / total) * 42), '正在加载页面资源 ' + loaded + '/' + total);
+        updateElapsed();
+      }
+    }
+    function showDiag() {
+      if (!diagEl || done) return;
+      if (diagEl.hidden) diagEl.hidden = false;
+      var conn = navigator.connection || {};
+      var network = navigator.onLine ? '在线' : '离线';
+      var type = conn.effectiveType ? ' · ' + conn.effectiveType : '';
+      var sec = elapsed();
+      diagText.innerHTML = '<b>网络：</b>' + network + type + '<br>' +
+        '<b>资源：</b>' + loaded + '/' + (total || '?') + ' 已加载' + (failed.length ? ' · 失败 ' + failed.length : '') + '<br>' +
+        '<b>已等待：</b>' + sec + ' 秒<br>' +
+        '<b>资源来源：</b>GitHub Pages';
+      if (sec >= 6) {
+        hintEl.textContent = '资源来自 GitHub Pages。如果长时间停在加载资源，可能是网络到 Pages 较慢，可尝试切换网络或 VPN 后重试。';
+        if (retry) retry.hidden = false;
+      }
+      if (failed.length) {
+        setStatus('部分资源加载失败，请检查网络后重试');
+        if (retry) retry.hidden = false;
+      }
+    }
+    function fail(message) {
+      if (!el || done) return;
+      el.classList.add('is-stalled');
+      setStatus(message || '加载失败，请刷新重试');
+      if (retry) retry.hidden = false;
+      showDiag();
+    }
+
+    window.setBootStatus = setStatus;
+    window.setBootProgress = setProgress;
+    window.bootLoaderFail = fail;
+    window.bootLoaderDone = function () { done = true; setProgress(100, '加载完成'); };
+    if (retry) retry.addEventListener('click', function () { location.reload(); });
+    if (copyEl) copyEl.addEventListener('click', function () {
+      var text = 'JX3 加载诊断\n时间：' + new Date().toISOString() + '\nUA：' + navigator.userAgent +
+        '\n页面：' + location.href + '\n在线：' + navigator.onLine + '\n资源：' + loaded + '/' + total +
+        '\n失败：' + (failed.join(', ') || '无') + '\n已等待：' + elapsed() + 's';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { copyEl.textContent = '已复制'; }, function () {});
+      }
+    });
+    window.addEventListener('error', function (event) {
+      var target = event.target;
+      if (!target || !(target.tagName === 'SCRIPT' || target.tagName === 'LINK')) return;
+      var name = String(target.src || target.href || '').split('/').pop();
+      if (failed.indexOf(name) === -1) failed.push(name);
+      setStatus('资源加载失败：' + name);
+      showDiag();
+    }, true);
+    window.addEventListener('load', function () {
+      if (!done) setProgress(50, '资源已加载，正在初始化计算内核…');
+    });
+    document.addEventListener('DOMContentLoaded', refreshResources);
+    setInterval(refreshResources, 300);
+    setInterval(updateElapsed, 1000);
+    setTimeout(function () { if (!done) showDiag(); }, 6000);
+    setTimeout(function () { if (!done) setStatus('仍在加载，已等待 ' + elapsed() + ' 秒…'); }, 12000);
+    setTimeout(function () { if (!done) fail('加载超过 20 秒，可能网络较慢；可重试或切换网络/VPN'); }, 20000);
+  })();
+  </script>
+  <a class="skip-link" href="#page">跳到主要内容</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="主导航"></aside>
+    <div class="main">
+      <header class="header" id="header"></header>
+      <main id="page" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div id="drawer-root"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite" aria-atomic="false"></div>
+  <div id="tooltip" role="tooltip"></div>
+  <div id="feedback-root" class="feedback-root"></div>
+
+  <noscript>
+    <div style="padding:40px;color:#F8FAFC;background:#020817;font-family:system-ui,sans-serif">
+      剑网三物价助手需要启用 JavaScript 才能计算成本与精力收益。
+    </div>
+  </noscript>
+
+  <script>
+  (function () {
+    // 首屏资源优先走 jsDelivr；失败时逐个回退到 GitHub Pages 本地文件。
+    // 构建时把 main / 8e000ca8ae8ba5ae522ff4e0abb1d08016ca783e 替换成当前分支和提交号。
+    var ref = 'main';
+    var ver = '8e000ca8ae8ba5ae522ff4e0abb1d08016ca783e';
+    if (ref.indexOf('__CDN_') === 0) ref = 'dev';
+    if (ver.indexOf('__CDN_') === 0) ver = 'dev';
+    var codeBase = 'https://cdn.jsdelivr.net/gh/DarksonM/JX3-AH-Calculator@' + ver + '/assets/';
+    var dataBase = codeBase;
+    window.__ASSET_CDN = codeBase;
+    window.__ASSET_VERSION = ver;
+    ['styles.css', 'pwa.css', 'install.css'].forEach(function (file) {
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = codeBase + file + '?v=' + ver;
+      link.onerror = function () {
+        link.onerror = null;
+        link.href = 'assets/' + file;
+      };
+      document.head.appendChild(link);
+    });
+    var useCDN = true;
+    function loadFile(file, local, done) {
+      var script = document.createElement('script');
+      script.async = false;
+      script.src = local ? 'assets/' + file : (file === 'data.js' ? dataBase : codeBase) + file + '?v=' + (file === 'data.js' ? Date.now() : ver);
+      script.onload = function () { script.remove(); done(); };
+      script.onerror = function () {
+        script.remove();
+        if (!local) {
+          useCDN = false;
+          loadFile(file, true, done);
+        } else {
+          done();
+        }
+      };
+      document.head.appendChild(script);
+    }
+    function loadGroup(files, done) {
+      var left = files.length;
+      if (!left) return done();
+      files.forEach(function (file) {
+        loadFile(file, !useCDN, function () {
+          left--;
+          if (left === 0) done();
+        });
+      });
+    }
+    loadGroup(['data.js'], function () {
+      loadGroup(['core.js', 'stones.js', 'charts.js', 'access-data.js', 'profit.js', 'landability.js', 'trends.js', 'deep.js'], function () {
+        loadGroup(['app.js'], function () {
+          loadGroup(['pwa.js', 'install.js'], function () {});
+        });
+      });
+    });
+  })();
+  </script>
+<div id="preview-badge" aria-hidden="true" style="position:fixed;left:10px;bottom:10px;z-index:2147483647;background:rgba(180,83,9,.92);color:#fff;font:12px/1.5 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;padding:4px 10px;border-radius:999px;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.25)">临时预览 · 物价修复版（PR #5）· 非官方站点</div>
+</body>
+</html>
