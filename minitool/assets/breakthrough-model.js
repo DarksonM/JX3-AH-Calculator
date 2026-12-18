@@ -159,9 +159,14 @@ function createBreakthrough(BT, catalog, getState, access) {
     function cost(idx, stack) {
       if (memo[idx]) return memo[idx];
       const p = buyPriceOfIndex(idx, serverId);
-      const base = { v: p.v, market: p.v, src: p.src, missing: p.v == null, recipe: null, fixed: !!p.fixed };
+      let base = { v: p.v, market: p.v, src: p.src, missing: p.v == null, recipe: null, fixed: !!p.fixed };
       // 固定价是用户拍板的成交价，不再被「取最低」的自制成本顶掉。
       if (p.fixed || basis !== 'min' || stack.indexOf(idx) !== -1) return base;
+      // 「取最低」与网页 core.js 一致：有金币商店价时再和本服行情比低。
+      if (p.vendor && p.v > 0) {
+        const mk = priceOfIndex(idx, serverId);
+        if (mk.v > 0 && mk.v < p.v) base = { v: mk.v, market: mk.v, src: mk.src, missing: false, recipe: null, fixed: false };
+      }
       let best = base;
       (producers[idx] || []).forEach(function (r) {
         const qty = (r.o || []).reduce(function (s, o) { return s + (o[0] === idx ? quantity(o, mode) : 0); }, 0);
@@ -236,10 +241,11 @@ function createBreakthrough(BT, catalog, getState, access) {
   function gateInfo(g, serverId, basis, table) {
     const entries = (g.r || []).map(function (m) {
       const p = buyPriceOfIndex(m[0], serverId), mk = priceOfIndex(m[0], serverId), c = table[m[0]];
-      const useCraft = basis === 'min' && c.src === 'craft';
+      // 「取最低」时按成本表的选择（自制，或比商店价更低的本服行情）。
+      const useTable = basis === 'min' && c.src !== p.src;
       // 突破材料缺少本服报价时，保留自制成本参考，但不把它当成完整任务报价。
-      const unit = p.v == null ? null : useCraft ? c.v : p.v;
-      return { idx: m[0], name: itemOf(m[0]).n, qty: m[1], unit: unit, market: mk.v, craft: c.src === 'craft' ? c.v : null, src: useCraft ? c.src : p.src, recipe: c.recipe || (producers[m[0]] || [])[0] || null, sub: unit == null ? null : unit * m[1], missing: unit == null };
+      const unit = p.v == null ? null : useTable ? c.v : p.v;
+      return { idx: m[0], name: itemOf(m[0]).n, qty: m[1], unit: unit, market: mk.v, craft: c.src === 'craft' ? c.v : null, src: useTable ? c.src : p.src, recipe: c.recipe || (producers[m[0]] || [])[0] || null, sub: unit == null ? null : unit * m[1], missing: unit == null };
     });
     const missingItems = entries.filter(function (i) { return i.missing; });
     const knownCost = entries.reduce(function (s, i) { return s + (i.sub == null ? 0 : i.sub); }, 0);

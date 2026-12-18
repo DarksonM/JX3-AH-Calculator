@@ -434,6 +434,8 @@
       if (!itemOf(itemId)) return false;
       const calc = this.price(this.state.serverId, itemId);
       const shop = calc.user ? null : shopPriceOf(itemId);
+      // 金币商店物品待核且全服无报价时没有可固定的价格；calc.v 只是交易行 base，不能顶替商店价。
+      if (shop && !(shop.value > 0)) return false;
       const useShop = !!(shop && shop.value > 0);
       const v = useShop ? shop.value : calc.v;
       const source = useShop ? (shop.source || '商店') + (shop.verified ? '' : ' · 待核估价') : '手动';

@@ -190,6 +190,18 @@ function fixture() {
   assert.deepEqual([r.gates[0].items[0].unit, r.gates[0].items[0].src, r.gates[0].items[0].market], [6, 'vendor-pending', 7], 'gate items too; the market column stays the plain quote');
   access.items[named[0].id].p = 2;
   assert.deepEqual(buy(0), [2, 'vendor'], 'a verified NPC price wins');
+  // 「取最低」口径与网页 core.js 一致：商店价高于本服行情时按行情买入；「行情」口径仍按商店价。
+  access.items[named[0].id].p = 8;
+  access.items[named[2].id].p = 9;
+  state.settings.basis = 'min';
+  const cheap = model.analyze('duanzao', 'gold', 'mid');
+  assert.deepEqual([cheap.levels[0].econ.mats[0].unit, cheap.levels[0].econ.mats[0].src], [5, 'catalog-jx3box'], 'the min basis buys from the market when it is cheaper than the shop');
+  assert.deepEqual([cheap.gates[0].items[0].unit, cheap.gates[0].items[0].src], [7, 'catalog-jx3box'], 'gate items follow the same min comparison');
+  state.settings.basis = 'market';
+  const shopFirst = model.analyze('duanzao', 'gold', 'mid');
+  assert.deepEqual([shopFirst.levels[0].econ.mats[0].unit, shopFirst.gates[0].items[0].unit], [8, 9], 'the market basis keeps the shop price');
+  access.items[named[0].id].p = 2;
+  delete access.items[named[2].id].p;
   state.prices = { test: { [named[0].id]: { v: 9 } } };
   assert.deepEqual(buy(0), [9, 'manual'], 'a manual price still overrides the vendor price');
   state.prices = {};

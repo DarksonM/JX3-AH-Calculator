@@ -108,10 +108,21 @@ function paperEval(recipe, point) {
     if (Number(c) > 0) return Number(c);
     return Number(itemById[id] && itemById[id].base) || 0;
   };
-  // 材料买入：金币商店物品按商店价（已核实售价 / 待核估价），与 JX3Profit 同口径。
-  const buyPriceOf = (id) => P.vendorPrice(point, id) || priceOf(id);
+  // 材料买入：金币商店物品按商店价（已核实售价 / 待核估价），与 JX3Profit 同口径；
+  // 待核且全服无报价时只认本服报价，再没有就按缺价处理，不回退目录价 / base（交易行价）。
+  const buyPriceOf = (id) => {
+    const vendor = P.vendorInfo(point, id);
+    if (!vendor) return priceOf(id);
+    if (vendor.value > 0) return vendor.value;
+    const q = Number(point.quotes && point.quotes[id]);
+    return q > 0 ? q : null;
+  };
   let cost = Number(recipe.fee) || 0;
-  for (const m of recipe.materials || []) cost += buyPriceOf(m.item) * Number(m.qty);
+  for (const m of recipe.materials || []) {
+    const unit = buyPriceOf(m.item);
+    if (unit == null) return { perE: null, profit: null };
+    cost += unit * Number(m.qty);
+  }
   let gross = 0;
   for (const o of recipe.outputs || []) {
     // 区间产量取中点；目录里的 qty 在部分生成脚本中是 qtyMin。

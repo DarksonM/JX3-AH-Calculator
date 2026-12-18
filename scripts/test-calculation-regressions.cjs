@@ -159,6 +159,15 @@ for (const base of ['assets', 'minitool/assets']) {
   near(Store.price('b', 'never').v, 15, base + ' base 为 0 时用本服报价');
   assert.equal(Store.price('a', 'never').missing, true, base + ' base 为 0 且本服无报价时缺价');
   delete quotesB.never;
+
+  // 金币商店材料待核且全服无报价时不能「固定」：手头只有交易行 base，不能顶替商店价。
+  const neverItem = catalog.items.find((i) => i.id === 'never');
+  neverItem.base = 3;
+  window.JX3Access.items.never = { t: 'vendor', v: 1, c: 'gold', s: '测试商店' };
+  assert.equal(Store.toggleFixedPrice('never', true), false, base + ' 待核且无报价的商店材料不用 base 固定');
+  assert.equal(Store.fixedPrice('never'), null);
+  delete window.JX3Access.items.never;
+  neverItem.base = 0;
 }
 
 function aliasRecipe() {
