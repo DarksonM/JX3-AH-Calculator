@@ -154,6 +154,11 @@ for (const base of ['assets', 'minitool/assets']) {
   checkAliasMigration(migrated, base);
   near(migrated.fixedPrices.main.v, 11, base + ' 旧 ID 固定价迁到保留 ID');
   assert.equal(migrated.fixedPrices.old_main, undefined);
+  const collided = checkAliasCollision((s) => Store.normalize(s), base, {
+    fixedPrices: { old_main: { v: 11, source: '手动', updatedAt: 300 }, main: { v: 2, source: '手动', updatedAt: 100 } }
+  });
+  near(collided.fixedPrices.main.v, 11, base + ' 两个 ID 都有固定价时保留较新的那条');
+
   // base 为 0（梦江南没有报价）时仍使用本服已接受的报价；本服没有报价仍为缺价。
   quotesB.never = 15;
   near(Store.price('b', 'never').v, 15, base + ' base 为 0 时用本服报价');
@@ -172,6 +177,18 @@ for (const base of ['assets', 'minitool/assets']) {
 
 function aliasRecipe() {
   return { ...makeRecipe('c_recipe_1', [{ item: 'old_main', qty: 1 }], [{ item: 'old_raw', qty: 1 }], 0), custom: true };
+}
+// 两个 ID 都有手动价时保留较新的那条：旧 ID 较新就覆盖保留 ID，反之不覆盖。
+function checkAliasCollision(normalize, label, extra) {
+  const state = normalize({
+    schema: 4, seedVersion: 'old', serverId: 'a', servers: catalog.servers, items: catalog.items, recipes: [],
+    prices: { a: { old_raw: { v: 3, t: 200 }, raw: { v: 9, t: 100 }, old_main: { v: 7, t: 100 }, main: { v: 8, t: 200 } } },
+    ...extra
+  });
+  near(state.prices.a.raw.v, 3, label + ' 旧 ID 的手动价较新时覆盖保留 ID');
+  near(state.prices.a.main.v, 8, label + ' 保留 ID 的手动价较新时不被覆盖');
+  assert.equal(state.prices.a.old_raw, undefined);
+  return state;
 }
 // 金币商店材料：售价待核按跨服最低报价（甲服 5、乙服 6 → 5），已核实售价优先，代币商店按本服行情（乙服 6）。
 function checkVendor(unitCost, entry, label) {
@@ -238,6 +255,7 @@ const miniMigrated = Engine.normalize({
 });
 checkAliasMigration(miniMigrated, 'miniapp');
 assert.deepEqual(miniMigrated.marketPrices.b, { main: 40, raw: 6 }, '小程序云端行情缓存同样迁移，保留 ID 已有值时不覆盖');
+checkAliasCollision((s) => Engine.normalize(s), 'miniapp', {});
 quotesB.never = 15;
 near(Engine.priceOf(mini, 'never', 'b').v, 15, '小程序 base 为 0 时用本服报价');
 assert.equal(Engine.priceOf(mini, 'never', 'a').missing, true, '小程序 base 为 0 且本服无报价时缺价');

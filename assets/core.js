@@ -164,7 +164,13 @@
   }
 
   // 目录去重后旧物品 ID 的别名（meta.itemAliases：旧 ID → 保留 ID）。
-  // 本机手动价、固定价、自定义配方里的旧 ID 迁到保留 ID；保留 ID 已有值时不覆盖。
+  // 本机手动价、固定价、自定义配方里的旧 ID 迁到保留 ID；两个 ID 都有值时保留用户自设、较新的那条。
+  function preferAliasValue(from, to) {
+    const fromDefault = !!(from && from.default), toDefault = !!(to && to.default);
+    if (fromDefault !== toDefault) return toDefault;
+    const stamp = function (x) { return x && typeof x === 'object' ? Number(x.updatedAt || x.t) || 0 : 0; };
+    return stamp(from) > stamp(to);
+  }
   function migrateItemAliases(state) {
     const aliases = (DATA.meta && DATA.meta.itemAliases) || {};
     const ids = Object.keys(aliases);
@@ -174,7 +180,7 @@
       ids.forEach(function (from) {
         if (!Object.prototype.hasOwnProperty.call(bucket, from)) return;
         const to = aliases[from];
-        if (!Object.prototype.hasOwnProperty.call(bucket, to)) bucket[to] = bucket[from];
+        if (!Object.prototype.hasOwnProperty.call(bucket, to) || preferAliasValue(bucket[from], bucket[to])) bucket[to] = bucket[from];
         delete bucket[from];
       });
     };
