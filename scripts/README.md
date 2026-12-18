@@ -55,6 +55,21 @@ node scripts/update-jx3-prices.mjs --dry-run
 - 价格与上次完全一致时：不写文件、不重打 zip、不产生提交，避免每日空提交和 PWA 更新提示；
 - 只有价格发生变化时才更新 `priceUpdatedAt`；时间统一按 `Asia/Shanghai` 生成。
 
+## 目录物品去重
+
+目录里每个物品以 JX3BOX 道具 key（`gameKey`）为唯一身份。`build-core-catalog.mjs`、`expand-*-recipes.mjs`
+通过 `scripts/lib/catalog-items.cjs` 按 key 复用已有物品，新物品 ID 固定为 `m_x_<key>`，不会再生成 `_2` 后缀的重复物品。
+历史上已经产生的重复物品用下面的脚本合并（保留被配方引用的那个，删除孤儿条目）：
+
+```bash
+node scripts/dedupe-catalog-items.mjs --dry-run   # 只列出要合并的物品
+node scripts/dedupe-catalog-items.mjs             # 写回 Web / 小程序 / 小工具目录，并更新 seedVersion
+node scripts/build-access-data.mjs                # 同步获取方式标签
+```
+
+被删的旧 ID 记录在 `meta.itemAliases`（旧 ID → 保留 ID）；网页、小工具、小程序加载本机数据时会把以旧 ID 保存的手动价、
+固定价、自定义配方迁到保留 ID。回归测试：`node scripts/test-catalog-dedupe.cjs`。
+
 ## 物价历史 JSON（回溯 / 二次分析）
 
 每次价格更新会把各服有效报价写入 `data/price-history/`，用于回溯某个区服、某个时间点的物价：

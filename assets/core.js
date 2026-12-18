@@ -157,6 +157,31 @@
     return out;
   }
 
+  // 目录去重后旧物品 ID 的别名（meta.itemAliases：旧 ID → 保留 ID）。
+  // 本机手动价、固定价、自定义配方里的旧 ID 迁到保留 ID；保留 ID 已有值时不覆盖。
+  function migrateItemAliases(state) {
+    const aliases = (DATA.meta && DATA.meta.itemAliases) || {};
+    const ids = Object.keys(aliases);
+    if (!ids.length) return;
+    const move = function (bucket) {
+      if (!bucket || typeof bucket !== 'object') return;
+      ids.forEach(function (from) {
+        if (!Object.prototype.hasOwnProperty.call(bucket, from)) return;
+        const to = aliases[from];
+        if (!Object.prototype.hasOwnProperty.call(bucket, to)) bucket[to] = bucket[from];
+        delete bucket[from];
+      });
+    };
+    Object.keys(state.prices || {}).forEach(function (sid) { move(state.prices[sid]); });
+    move(state.fixedPrices);
+    (state.recipes || []).forEach(function (r) {
+      if (!r || !r.custom) return;
+      (r.materials || []).concat(r.outputs || []).forEach(function (x) {
+        if (x && aliases[x.item]) x.item = aliases[x.item];
+      });
+    });
+  }
+
   function seedState() {
     return {
       schema: 4,
@@ -262,6 +287,7 @@
           materials: (r.materials || []).filter(function (m) { return m && m.item && Number(m.qty) > 0; })
         });
       }).filter(function (r) { return r.outputs.length > 0; });
+      migrateItemAliases(state);
       // 固定价是用户数据：只清理非法项，不因行情/目录升级重新写回默认值。
       if (!state.fixedPrices || typeof state.fixedPrices !== 'object') {
         state.fixedPrices = defaultFixedPrices();

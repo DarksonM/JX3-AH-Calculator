@@ -114,7 +114,34 @@ export function normalize(saved) {
     });
   }).filter(function (r) { return r.outputs.length > 0; });
 
+  migrateItemAliases(state);
   return state;
+}
+
+// 目录去重后旧物品 ID 的别名（meta.itemAliases：旧 ID → 保留 ID）。
+// 本机手动价、云端行情缓存、自定义配方里的旧 ID 迁到保留 ID；保留 ID 已有值时不覆盖。
+function migrateItemAliases(state) {
+  const aliases = (DATA.meta && DATA.meta.itemAliases) || {};
+  const ids = Object.keys(aliases);
+  if (!ids.length) return;
+  const move = function (bucket) {
+    if (!bucket || typeof bucket !== 'object') return;
+    ids.forEach(function (from) {
+      if (!Object.prototype.hasOwnProperty.call(bucket, from)) return;
+      const to = aliases[from];
+      if (!Object.prototype.hasOwnProperty.call(bucket, to)) bucket[to] = bucket[from];
+      delete bucket[from];
+    });
+  };
+  [state.prices, state.marketPrices].forEach(function (byServer) {
+    Object.keys(byServer || {}).forEach(function (sid) { move(byServer[sid]); });
+  });
+  (state.recipes || []).forEach(function (r) {
+    if (!r || !r.custom) return;
+    (r.materials || []).concat(r.outputs || []).forEach(function (x) {
+      if (x && aliases[x.item]) x.item = aliases[x.item];
+    });
+  });
 }
 
 export function hash(str) {

@@ -155,6 +155,27 @@ function fixture() {
   assert.equal(other.priceOfIndex(0).src, 'breakthrough-jx3box');
 }
 {
+  // 目录去重后（2026-12-18）：优先 gameKey；缺 gameKey 时从 ID 推导，只去掉第三段数字后缀。
+  const getState = () => ({ serverId: 'test', settings: { basis: 'market', taxRate: .05 }, fixedPrices: { m_x_7_112790_2: { v: 30 } } });
+  const cat = { meta: {}, skills: [], items: [
+    { id: 'm_x_5_30842', name: '紫苏' },
+    { id: 'm_x_7_112790_2', name: '无观鞋·内·荒' },
+    { id: 'm_x_7_112789', name: '无观鞋·内·荒' },
+    { id: 'm_x_9_1', gameKey: '9_2', name: '换 key 物品' }
+  ], serverPrices: { test: { m_x_5_30842: 4, m_x_7_112789: 21, m_x_9_1: 8 } } };
+  const bt = { meta: { levelCap: 50, expModel: { base: 500, step: 25 } }, recipes: [], gates: {}, prices: { test: [1, 2, 3, 4, 5] }, items: [
+    { n: '紫苏', k: '5_30842' }, { n: '无观鞋·内·荒', k: '7_112790' }, { n: '无观鞋·内·荒', k: '7_112789' },
+    { n: '换 key 物品', k: '9_2' }, { n: '换 key 物品', k: '9_1' }
+  ] };
+  const model = createModel(bt, cat, getState);
+  const at = (i) => [model.priceOfIndex(i).v, model.priceOfIndex(i).src];
+  assert.deepEqual(at(0), [4, 'catalog-jx3box'], '5_30842 keeps its two-segment key');
+  assert.deepEqual(at(1), [30, 'fixed'], 'm_x_7_112790_2 maps to key 7_112790, so its fixed price applies');
+  assert.deepEqual(at(2), [21, 'catalog-jx3box'], 'the same-name sibling 7_112789 keeps its own quote');
+  assert.deepEqual(at(3), [8, 'catalog-jx3box'], 'gameKey wins over the id-derived key');
+  assert.deepEqual(at(4), [5, 'breakthrough-jx3box'], 'the id-derived key is ignored when gameKey exists');
+}
+{
   const { model, bt } = fixture();
   bt.recipes[0].o[0] = [1, 1, 5, .5];
   bt.recipes.splice(1);

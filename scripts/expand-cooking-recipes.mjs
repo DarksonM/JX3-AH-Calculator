@@ -6,7 +6,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { indexCatalogItems, resolveCatalogItem, newCatalogItemId, registerCatalogItem } = require('./lib/catalog-items.cjs');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATE = '2026-11-22';
@@ -92,9 +96,8 @@ async function main() {
   const data = loadData();
   const recipes = await fetchCooking();
   console.log('[cooking] 当前配方', recipes.length);
-  const itemById = new Map(data.items.map((i) => [i.id, i]));
-  const itemByKey = new Map(data.items.filter((i) => i.gameKey).map((i) => [i.gameKey, i]));
-  const itemByName = new Map(data.items.map((i) => [i.name, i]));
+  const itemIndex = indexCatalogItems(data.items);
+  const itemById = itemIndex.byId;
   const recipeByName = new Map(data.recipes.filter((r) => r.skillId === 'pengren').map((r) => [r.name, r]));
   const keys = new Set();
   recipes.forEach((r) => { const p = points(r); p.mats.forEach((x) => keys.add(x.key)); p.outs.forEach((x) => keys.add(x.key)); });
@@ -107,24 +110,15 @@ async function main() {
     const detail = det[key] || {};
     const name = detail.Name;
     if (!name) throw new Error('物品缺少名称：' + key);
-    let item = itemByKey.get(key);
-    if (!item) {
-      const byName = itemByName.get(name);
-      // 同名物品只有“还没有 gameKey”时才能复用；已有其它 key 的同名物品必须新建。
-      if (byName && !byName.gameKey) item = byName;
-    }
+    // 同 key 复用；同名物品只有“还没有 gameKey”时才能复用，已有其它 key 的同名物品必须新建。
+    let item = resolveCatalogItem(itemIndex, key, name);
     if (item) {
-      if (!item.gameKey) item.gameKey = key;
-      itemByKey.set(key, item);
       item.life = true;
       if (!item.skillId) item.skillId = 'pengren';
       keyToItem.set(key, item.id);
-      itemById.set(item.id, item);
       return item;
     }
-    let id = 'm_x_' + key;
-    let n = 2;
-    while (itemById.has(id)) id = 'm_x_' + key + '_' + n++;
+    const id = newCatalogItemId(itemIndex, key);
     const category = CATEGORY_BY_AUC[detail.AucGenre] || 'material';
     item = {
       id, gameKey: key, name, category,
@@ -139,9 +133,7 @@ async function main() {
       custom: false
     };
     data.items.push(item);
-    itemById.set(id, item);
-    itemByKey.set(key, item);
-    if (!itemByName.has(name)) itemByName.set(name, item);
+    registerCatalogItem(itemIndex, item);
     keyToItem.set(key, id);
     newItems.push(item);
     return item;

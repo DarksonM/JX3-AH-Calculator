@@ -21,7 +21,7 @@ const gather = { ...makeRecipe('gather', [{ item: 'bonus', qty: 2, qtyMin: 2, qt
 const quotesA = { raw: 5, mid: 20, main: 30, bonus: 10 };
 const quotesB = { raw: 6, mid: 24, main: 40, bonus: 12 };
 const catalog = {
-  meta: { seedVersion: 'test', priceUpdatedAt: '2026-12-05T12:00:00+08:00' },
+  meta: { seedVersion: 'test', priceUpdatedAt: '2026-12-05T12:00:00+08:00', itemAliases: { old_main: 'main', old_raw: 'raw' } },
   skills: [{ id: 'pengren', name: '烹饪', type: 'craft' }],
   tiers: [{ id: 1, name: '凡品' }],
   servers: [{ id: 'a', name: '甲服' }, { id: 'b', name: '乙服' }],
@@ -137,6 +137,29 @@ for (const base of ['assets', 'minitool/assets']) {
 
   Store.state.stonePrices = stonePrices;
   checkStone(Stone.evalRecipe(stoneRecipe));
+
+  // 目录去重：本机以旧 ID 保存的手动价 / 固定价 / 自定义配方迁到保留 ID，保留 ID 已有值时不覆盖。
+  const migrated = Store.normalize({
+    schema: 4, seedVersion: 'old', serverId: 'a', servers: catalog.servers, items: catalog.items,
+    recipes: [aliasRecipe()],
+    prices: { a: { old_main: { v: 7, t: 1 }, old_raw: { v: 3, t: 1 }, raw: { v: 9, t: 1 } } },
+    fixedPrices: { old_main: { v: 11, source: '手动' } }
+  });
+  checkAliasMigration(migrated, base);
+  near(migrated.fixedPrices.main.v, 11, base + ' 旧 ID 固定价迁到保留 ID');
+  assert.equal(migrated.fixedPrices.old_main, undefined);
+}
+
+function aliasRecipe() {
+  return { ...makeRecipe('c_recipe_1', [{ item: 'old_main', qty: 1 }], [{ item: 'old_raw', qty: 1 }], 0), custom: true };
+}
+function checkAliasMigration(state, label) {
+  near(state.prices.a.main.v, 7, label + ' 旧 ID 手动价迁到保留 ID');
+  near(state.prices.a.raw.v, 9, label + ' 保留 ID 已有手动价时不覆盖');
+  assert.equal(state.prices.a.old_main, undefined);
+  assert.equal(state.prices.a.old_raw, undefined);
+  const custom = state.recipes.find((r) => r.id === 'c_recipe_1');
+  assert.deepEqual([custom.outputs[0].item, custom.materials[0].item], ['main', 'raw'], label + ' 自定义配方引用改指保留 ID');
 }
 
 // Miniapp source uses ESM with extensionless imports and JSON handled by Taro.
@@ -167,4 +190,12 @@ assert.equal(row.calc.missingOutputs, 0);
 near(Engine.simulate([row], 25).profit, 40, '小程序精力组合');
 mini.stonePrices = stonePrices;
 checkStone(miniModule('stones.js').evalStoneRecipe(mini, 'a', stoneRecipe));
+const miniMigrated = Engine.normalize({
+  schema: 4, seedVersion: 'old', serverId: 'a', servers: catalog.servers, items: catalog.items,
+  recipes: [aliasRecipe()],
+  prices: { a: { old_main: { v: 7, t: 1 }, old_raw: { v: 3, t: 1 }, raw: { v: 9, t: 1 } } },
+  marketPrices: { b: { old_main: 41, main: 40, old_raw: 6 } }
+});
+checkAliasMigration(miniMigrated, 'miniapp');
+assert.deepEqual(miniMigrated.marketPrices.b, { main: 40, raw: 6 }, '小程序云端行情缓存同样迁移，保留 ID 已有值时不覆盖');
 console.log('PASS: cross-channel calculation, fixed-price lifecycle, craft chains, trends, plans, stones');

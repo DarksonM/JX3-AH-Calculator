@@ -13,7 +13,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { indexCatalogItems, resolveCatalogItem, newCatalogItemId, registerCatalogItem } = require('./lib/catalog-items.cjs');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = {
@@ -127,16 +131,10 @@ async function fetchItemDetails(keys) {
 async function main() {
   const data = loadData();
   const map = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'jx3-item-map.json'), 'utf8'));
-  const itemByName = new Map();
-  const itemById = new Map();
-  const itemByKey = new Map();
-  for (const item of data.items) {
-    // 同名不同 key 的装备/家具不能互相覆盖；优先按 gameKey 映射。
-    if (!itemByName.has(item.name)) itemByName.set(item.name, item);
-    itemById.set(item.id, item);
-    if (!item.gameKey && map[item.name]) item.gameKey = map[item.name];
-    if (item.gameKey) itemByKey.set(item.gameKey, item);
-  }
+  // 物品身份以 gameKey 为准：缺 key 时先由 ID 推导，最后才用名称映射；
+  // 同名不同 key 的装备/家具（名称映射只指向其中一件）不能互相覆盖。
+  const itemIndex = indexCatalogItems(data.items, map);
+  const itemById = itemIndex.byId;
   const existingCraft = data.recipes.filter((r) => r.kind !== 'gather');
   const existingNames = new Set(existingCraft.map((r) => r.name));
   const existingByName = new Map(existingCraft.map((r) => [r.name, r]));
@@ -189,22 +187,13 @@ async function main() {
     const detail = details[key] || {};
     const name = itemName(detail) || fallbackName;
     if (!name) throw new Error('物品缺少名称：' + key);
-    let existing = itemByKey.get(key);
-    if (!existing) {
-      const byName = itemByName.get(name);
-      // 同名物品只有“还没有 gameKey”时才能复用；已有其它 key 的同名物品必须新建。
-      if (byName && !byName.gameKey) existing = byName;
-    }
+    // 同 key 复用；同名物品只有“还没有 gameKey”时才能复用，已有其它 key 的同名物品必须新建。
+    const existing = resolveCatalogItem(itemIndex, key, name);
     if (existing) {
-      if (!existing.gameKey) existing.gameKey = key;
-      itemByKey.set(key, existing);
       keyToItemId.set(key, existing.id);
       return existing;
     }
-    if (keyToItemId.has(key)) return itemById.get(keyToItemId.get(key));
-    let id = 'm_x_' + key;
-    let suffix = 2;
-    while (itemById.has(id)) id = 'm_x_' + key + '_' + suffix++;
+    const id = newCatalogItemId(itemIndex, key);
     const item = {
       id,
       gameKey: key,
@@ -219,9 +208,7 @@ async function main() {
       custom: false,
     };
     data.items.push(item);
-    itemById.set(id, item);
-    itemByKey.set(key, item);
-    if (!itemByName.has(name)) itemByName.set(name, item);
+    registerCatalogItem(itemIndex, item);
     if (!map[name]) map[name] = key;
     keyToItemId.set(key, id);
     newItems.push(item);

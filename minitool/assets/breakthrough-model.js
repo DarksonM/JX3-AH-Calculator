@@ -85,11 +85,13 @@ function createBreakthrough(BT, catalog, getState) {
     if (manualV > 0) return { v: manualV, src: 'manual', fixed: false, at: Number(manual.t) || null };
     return null;
   }
-  // 目录 id 形如 m_x_5_71283，末段就是 JX3BOX 道具 key；与突破道具 k 相同即可确认是同一物品。
-  // 旧逻辑只认 QUOTE_KEYS（名字映射覆盖不全），会把有当日报价的物品误退回旧快照。
+  // 目录物品对应的 JX3BOX 道具 key：优先 gameKey（目录去重后保留的 m_x_7_112790_2 也是 7_112790）；
+  // 小程序/小工具目录不带 gameKey 时从 ID 推导，只在三段数字时去掉第三段的去重后缀，
+  // 普通 key（5_30842）保持不变。旧逻辑只认 QUOTE_KEYS（名字映射覆盖不全），会把有当日报价的物品误退回旧快照。
   function catalogKeyOf(item) {
+    if (item && item.gameKey) return String(item.gameKey);
     const m = item && String(item.id || '').match(/^m_[a-z]+_(.+)$/);
-    return m ? m[1] : '';
+    return m ? m[1].replace(/^(\d+_\d+)_\d+$/, '$1') : '';
   }
   function priceOfIndex(idx, serverId) {
     serverId = serverId || getState().serverId;
