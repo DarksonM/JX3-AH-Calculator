@@ -1,8 +1,8 @@
 /* 剑网三物价助手 · PWA service worker
- * 构建时 fa3f6af83b 会被替换成“应用壳”版本（不含 data.js）。
+ * 构建时 fa3f6af83b-live 会被替换成“应用壳”版本（不含 data.js）。
  * 新版本安装后不自动 skipWaiting，等页面上的更新提示确认后再切换。
  */
-const VERSION = 'fa3f6af83b';
+const VERSION = 'fa3f6af83b-live';
 const CACHE = 'jx3-shell-' + VERSION;
 const DATA_CACHE = 'jx3-data';
 // 预缓存用 no-cache，不用 reload：

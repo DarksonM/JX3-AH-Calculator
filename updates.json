@@ -1,8 +1,8 @@
 {
   "channel": "web",
-  "latest": "fa3f6af83b-r",
-  "appVersion": "fa3f6af83b",
-  "version": "fa3f6af83b",
+  "latest": "fa3f6af83b-live-r",
+  "appVersion": "fa3f6af83b-live",
+  "version": "fa3f6af83b-live",
   "date": "2026-12-18T19:22:19+11:00",
   "title": "NPC 商店材料不再按交易行价计价",
   "notes": [

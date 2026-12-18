@@ -185,10 +185,10 @@
     try { return document.baseURI || location.href; } catch (err) { return 'https://localhost/'; }
   }
   function historyUrl(path) {
-    return new URL('price-history/' + path, baseUrl()).href;
+    return new URL('price-history/' + path, 'https://cherishxie.github.io/JX3-AH-Calculator/').href;
   }
   function trendUrl(path) {
-    return new URL('price-trends/' + path, baseUrl()).href;
+    return new URL('price-trends/' + path, 'https://cherishxie.github.io/JX3-AH-Calculator/').href;
   }
   function notify() {
     listeners.slice().forEach(function (fn) {

@@ -8887,10 +8887,10 @@ window.JX3Access = {
     try { return document.baseURI || location.href; } catch (err) { return 'https://localhost/'; }
   }
   function historyUrl(path) {
-    return new URL('price-history/' + path, baseUrl()).href;
+    return new URL('price-history/' + path, 'https://cherishxie.github.io/JX3-AH-Calculator/').href;
   }
   function trendUrl(path) {
-    return new URL('price-trends/' + path, baseUrl()).href;
+    return new URL('price-trends/' + path, 'https://cherishxie.github.io/JX3-AH-Calculator/').href;
   }
   function notify() {
     listeners.slice().forEach(function (fn) {
@@ -11193,7 +11193,7 @@ window.JX3Access = {
     // 预览版读生产根的数据：价格机器人只更新 main，dev 自己那份 data.js
     // 只在 dev 部署时重建，读自己的会一直停在构建时间。
     // 目录版本不一致的问题由 mergePriceData 在 dev 上容忍（只合并价格）。
-    return (isDevDeployment() ? '../' : './') + path;
+    return 'https://cherishxie.github.io/JX3-AH-Calculator/' + path; // 预览站：物价与版本信息读原作者正式站
   }
 
   function updateMarketStatus() {
@@ -11317,7 +11317,7 @@ window.JX3Access = {
     }
     DATA.serverPrices = next.serverPrices || {};
     DATA.meta.priceUpdatedAt = next.meta.priceUpdatedAt;
-    if (next.meta.seedVersion) DATA.meta.seedVersion = next.meta.seedVersion;
+    /* 预览站保留自己的 seedVersion，避免每次打开都重新迁移本机数据 */
     if (next.meta.priceCoverage) DATA.meta.priceCoverage = next.meta.priceCoverage;
     if (next.meta.serverCoverage) DATA.meta.serverCoverage = next.meta.serverCoverage;
     if (next.stonePrices) DATA.stonePrices = next.stonePrices;
