@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { recordPriceSnapshot, shanghaiTimestamp } from './lib/price-history.mjs';
 import { buildPriceTrends } from './lib/price-trends.mjs';
+import { judgeRound } from './lib/quote-filter.mjs';
 
 const require = createRequire(import.meta.url);
 const { buildMiniappCatalog, serializeMiniappCatalog, buildMarketCatalog, serializeMarketCatalog } = require('./lib/miniapp-catalog.cjs');
@@ -192,12 +193,27 @@ async function main() {
   const serverPrices = Object.assign({}, existing);
   const serverCoverage = Object.assign({}, data.meta.serverCoverage || {});
   const primaryId = 's_mengjiangnan';
-  let totalAccepted = 0, totalFiltered = 0, totalNoQuote = 0;
+  let totalAccepted = 0, totalFiltered = 0, totalNoQuote = 0, totalViaMedian = 0;
 
+  // 先拉齐本轮全部服务器的报价：无基准价的物品要用跨服中位数作参照（见 lib/quote-filter.mjs）。
+  const quotesByServer = {};
+  const stoneQuotesByServer = {};
   for (const server of servers) {
     console.log(`[${server.name}] 拉取 ${keys.length} 项…`);
-    const quotes = await fetchQuotes(keys, server.name);
-    const stoneQuotes = stoneKeys.length ? await fetchQuotes(stoneKeys, server.name) : {};
+    quotesByServer[server.id] = await fetchQuotes(keys, server.name);
+    stoneQuotesByServer[server.id] = stoneKeys.length ? await fetchQuotes(stoneKeys, server.name) : {};
+  }
+  const round = judgeRound({
+    items: data.items,
+    servers,
+    quotesByServer,
+    keyOf: (item) => item.gameKey || map[item.name],
+    primaryId,
+    opts: { minSample: MIN_SAMPLE, maxRatio: MAX_RATIO }
+  });
+
+  for (const server of servers) {
+    const stoneQuotes = stoneQuotesByServer[server.id] || {};
     const stoneBucket = {};
     for (const st of (data.stones || [])) {
       const q = stoneQuotes[st.itemId];
@@ -207,21 +223,13 @@ async function main() {
         stoneBucket[String(st.level)] = Math.round(gold * 100) / 100;
       }
     }
-    const bucket = {};
-    let updated = 0, filtered = 0, noQuote = 0;
-    for (const item of data.items) {
-      const q = quotes[item.gameKey || map[item.name]];
-      if (!q) { noQuote++; continue; }
-      const gold = q.copper / 10000;
-      const old = Number(item.base) || 0;
-      let accept = q.sample >= MIN_SAMPLE && gold > 0 && gold < 100000;
-      if (accept && old > 0 && gold > old * MAX_RATIO) { accept = false; filtered++; }
-      if (accept && old === 0 && gold > 1000) { accept = false; filtered++; }
-      if (!accept) { noQuote++; continue; }
-      bucket[item.id] = Math.round(gold * 100) / 100;
-      if (server.id === primaryId) item.base = bucket[item.id];
-      if (server.id === primaryId) item.priceSource = 'auction';
-      updated++;
+    const { bucket, updated, filtered, noQuote, viaMedian } = round.servers[server.id];
+    if (server.id === primaryId) {
+      for (const item of data.items) {
+        if (round.primaryAccepted[item.id] == null) continue;
+        item.base = round.primaryAccepted[item.id];
+        item.priceSource = 'auction';
+      }
     }
     if (updated === 0 && existing[server.id] && Object.keys(existing[server.id]).length) {
       // 接口异常/限频时不要把整服价格清空，保留上一次的有效报价。
@@ -239,8 +247,9 @@ async function main() {
       data.stonePrices[server.id] = existingStone[server.id];
     }
     serverCoverage[server.id] = { updated, total: data.items.length, filtered, noQuote };
-    totalAccepted += updated; totalFiltered += filtered; totalNoQuote += noQuote;
-    console.log(`[${server.name}] 有效 ${updated}/${data.items.length}，过滤 ${filtered}，无报价 ${noQuote}`);
+    totalAccepted += updated; totalFiltered += filtered; totalNoQuote += noQuote; totalViaMedian += viaMedian;
+    console.log(`[${server.name}] 有效 ${updated}/${data.items.length}，过滤 ${filtered}，无报价 ${noQuote}` +
+      (viaMedian ? `（无基准价按跨服中位数放行 ${viaMedian}）` : ''));
   }
 
   if (totalAccepted === 0) {
@@ -258,7 +267,8 @@ async function main() {
     JSON.stringify(data.stonePrices || {}) !== beforeStonePrices ||
     JSON.stringify(serverCoverage) !== beforeCoverage;
 
-  console.log(`全服合计：有效 ${totalAccepted}，过滤 ${totalFiltered}，无报价 ${totalNoQuote}`);
+  console.log(`全服合计：有效 ${totalAccepted}，过滤 ${totalFiltered}，无报价 ${totalNoQuote}` +
+    `；跨服中位数参照 ${round.references.size} 项` + (totalViaMedian ? `，无基准价放行 ${totalViaMedian}` : ''));
   if (DRY) {
     console.log(`[dry-run] 价格变化：${priceChanged ? '有' : '无'}；未写入文件、未重打 zip。`);
     return;

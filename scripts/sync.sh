@@ -20,6 +20,7 @@ node scripts/test-updates.mjs
 node scripts/test-price-history.mjs
 node scripts/test-price-trends.mjs
 node scripts/test-price-sync.mjs
+node scripts/test-price-filter.mjs
 node scripts/test-trends.cjs
 node scripts/test-trends-loader.cjs
 node scripts/test-deep-analysis.cjs
