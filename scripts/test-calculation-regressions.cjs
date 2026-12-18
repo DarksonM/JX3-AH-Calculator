@@ -135,6 +135,12 @@ for (const base of ['assets', 'minitool/assets']) {
   near(fallback.energy, 30, '自造精力计入制作收益');
   assert.equal(fallback.outputs.find((o) => o.itemId === 'bonus').sub, null, '缺价副产物保留缺价状态');
 
+  // 金币商店材料：售价待核按跨服最低报价（甲服 5、乙服 6 → 5），已核实售价优先，代币商店按本服行情。
+  const rawEntry = window.JX3Access.items.raw = { t: 'vendor', v: 1, c: 'gold', s: '测试商店' };
+  checkVendor((id) => Calc.unitCost(id, { serverId: 'b', basis: 'market' }), rawEntry, base);
+  near(Profit.vendorPrice(pointB, 'raw'), 5, base + ' 制作收益与生活技艺同口径');
+  delete window.JX3Access.items.raw;
+
   Store.state.stonePrices = stonePrices;
   checkStone(Stone.evalRecipe(stoneRecipe));
 
@@ -153,6 +159,22 @@ for (const base of ['assets', 'minitool/assets']) {
 function aliasRecipe() {
   return { ...makeRecipe('c_recipe_1', [{ item: 'old_main', qty: 1 }], [{ item: 'old_raw', qty: 1 }], 0), custom: true };
 }
+// 金币商店材料：售价待核按跨服最低报价（甲服 5、乙服 6 → 5），已核实售价优先，代币商店按本服行情（乙服 6）。
+function checkVendor(unitCost, entry, label) {
+  const pending = unitCost('raw');
+  assert.deepEqual([pending.source, pending.vendorPending], ['vendor', true], label + ' 金币商店材料售价待核');
+  near(pending.value, 5, label + ' 待核估价取跨服最低报价');
+  entry.p = 4;
+  const verified = unitCost('raw');
+  assert.equal(verified.vendorVerified, true, label + ' 已核实售价');
+  near(verified.value, 4, label + ' 已核实售价优先');
+  delete entry.p;
+  entry.c = 'token';
+  const token = unitCost('raw');
+  assert.equal(token.source, 'market', label + ' 代币商店按行情');
+  near(token.value, 6, label + ' 代币商店按本服行情价');
+  entry.c = 'gold';
+}
 function checkAliasMigration(state, label) {
   near(state.prices.a.main.v, 7, label + ' 旧 ID 手动价迁到保留 ID');
   near(state.prices.a.raw.v, 9, label + ' 保留 ID 已有手动价时不覆盖');
@@ -164,7 +186,8 @@ function checkAliasMigration(state, label) {
 
 // Miniapp source uses ESM with extensionless imports and JSON handled by Taro.
 // Load the pure modules with the same dependencies and deterministic fixture.
-const modules = new Map([['catalog.json', catalog]]);
+const miniAccess = { items: {} };
+const modules = new Map([['catalog.json', catalog], ['access.json', miniAccess]]);
 function miniModule(file) {
   if (!modules.has(file)) {
     const source = read(`miniapp/src/shared/${file}`)
@@ -190,6 +213,9 @@ assert.equal(row.calc.missingOutputs, 0);
 near(Engine.simulate([row], 25).profit, 40, '小程序精力组合');
 mini.stonePrices = stonePrices;
 checkStone(miniModule('stones.js').evalStoneRecipe(mini, 'a', stoneRecipe));
+const miniRaw = miniAccess.items.raw = { c: 'gold', s: '测试商店' };
+checkVendor((id) => Engine.unitCost(mini, id, { serverId: 'b', basis: 'market' }), miniRaw, 'miniapp');
+delete miniAccess.items.raw;
 const miniMigrated = Engine.normalize({
   schema: 4, seedVersion: 'old', serverId: 'a', servers: catalog.servers, items: catalog.items,
   recipes: [aliasRecipe()],

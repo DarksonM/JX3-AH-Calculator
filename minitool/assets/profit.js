@@ -81,19 +81,33 @@
     return Number.isFinite(c) ? Math.max(0, Math.min(1, c)) : 0;
   }
 
+  // 商店价：只用于金币商店常驻物品（与 core.js 同一口径）。
+  // 已核实 NPC 售价（access.p）优先；否则「售价待核」，暂按当前各服已接受报价的最低值估算；
+  // 全服都没有报价时返回 value=null，按缺价处理，不再用 point.catalog / item.base（交易行价）冒充商店价。
+  // 代币 / 限时商店返回 null，按行情价估算。
   function vendorInfo(point, itemId) {
     const a = accessOf(itemId);
-    if (!a || (a.t !== 'vendor' && !a.v) || a.c === 'token') return null;
-    const catalog = point && point.catalog ? Number(point.catalog[itemId]) : 0;
-    const item = itemById[itemId];
-    const fixed = Number(item && item.shopPrice);
-    const price = fixed > 0 ? fixed : (catalog > 0 ? catalog : Number(item && item.base) || 0);
-    return price > 0 ? { value: price, source: a.s || '主城商店' } : null;
+    if (!a || (a.t !== 'vendor' && !a.v) || (a.c && a.c !== 'gold')) return null;
+    const source = a.s || '主城商店';
+    const verified = Number(a.p);
+    if (verified > 0) return { value: verified, source: source, verified: true, pending: false };
+    const estimate = crossServerMinQuote(itemId);
+    return { value: estimate > 0 ? estimate : null, source: source, verified: false, pending: true };
+  }
+
+  function crossServerMinQuote(itemId) {
+    const all = DATA.serverPrices || {};
+    let min = 0;
+    Object.keys(all).forEach(function (sid) {
+      const v = Number(all[sid] && all[sid][itemId]);
+      if (v > 0 && (!min || v < min)) min = v;
+    });
+    return min;
   }
 
   function vendorPrice(point, itemId) {
     const v = vendorInfo(point, itemId);
-    return v ? v.value : null;
+    return v && v.value > 0 ? v.value : null;
   }
 
   function taxRate(value) {
@@ -117,13 +131,15 @@
         chain: [{ itemId: itemId, qty: qty, quote: fixed, path: '固定', energy: 0, fixed: true }]
       };
     }
-    // 商店可购物品优先使用商店固定价，不被本服拍卖报价覆盖。
+    // 商店可购物品优先使用商店价（已核实售价或待核估价），不被本服拍卖报价覆盖；
+    // 待核且全服无报价时不算商店价，继续按本服报价 / 自造 / 缺价处理。
     const vendor = vendorInfo(point, itemId);
-    if (vendor) {
+    if (vendor && vendor.value > 0) {
+      const path = vendor.pending ? '商店·待核' : '商店';
       return {
         ok: true, itemId: itemId, qty: qty, quote: vendor.value, purchase: true, vendor: true,
-        vendorSource: vendor.source, cost: vendor.value * qty, energy: 0, selfCraft: false,
-        chain: [{ itemId: itemId, qty: qty, quote: vendor.value, path: '商店', energy: 0, vendorSource: vendor.source }]
+        vendorSource: vendor.source, vendorPending: vendor.pending, cost: vendor.value * qty, energy: 0, selfCraft: false,
+        chain: [{ itemId: itemId, qty: qty, quote: vendor.value, path: path, energy: 0, vendor: true, vendorPending: vendor.pending, vendorSource: vendor.source }]
       };
     }
     const market = quote(point, itemId);

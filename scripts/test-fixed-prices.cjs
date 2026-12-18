@@ -3,7 +3,8 @@
  * 固定价回归：
  *   node scripts/test-fixed-prices.cjs
  *
- * 覆盖默认写入、固定价优先、手动校正写回、开关增删、行情不覆盖、恢复默认。
+ * 覆盖默认写入（只收录已核实 NPC 售价）、旧版默认固定价迁移、固定价优先、手动校正写回、
+ * 开关增删、行情不覆盖、恢复默认。
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,15 +30,48 @@ run('assets/core.js');
 
 const D = sb.window.JX3Data;
 const C = sb.window.JX3Core;
-C.Store.init();
+const A = sb.window.JX3Access;
 const SID = 's_jiutian';
 
-// 1. 默认固定价：40 种金币商店材料
-assert.equal(Object.keys(C.Store.state.fixedPrices).length, 40, '默认固定价应为 40 种');
-assert.ok(C.Store.fixedPrice('bairanxian'), '百染线应默认固定');
+// 0. 没有核实售价时不写默认固定价（旧版把梦江南交易行价当商店价写了 40 种）。
+assert.equal(Object.keys(C.defaultFixedPrices()).length, 0, '没有已核实 NPC 售价时没有默认固定价');
+// 下面模拟 item-access-source.json 的 vendorPrices 已核实 2 种 NPC 售价（build-access-data 写成 access.p）。
+A.items.bairanxian.p = 3.2;
+A.items.bairanxian.pv = '2026-12-20';
+A.items.m_m_5_10176.p = 0.5;
+C.Store.init();
+
+// 1. 默认固定价：只收录已核实 NPC 售价的金币商店材料
+assert.equal(Object.keys(C.Store.state.fixedPrices).length, 2, '默认固定价只有已核实售价的 2 种');
+assert.equal(C.Store.fixedPrice('bairanxian').v, 3.2, '百染线默认固定为核实价');
+assert.equal(C.Store.fixedPrice('bairanxian').default, true);
 assert.ok(C.Store.fixedPrice('m_m_5_10176'), '炼火石应默认固定');
-assert.equal(C.Store.fixedPrice('m_m_5_32014'), null, '今朝醉不在默认固定列表');
+assert.equal(C.Store.fixedPrice('m_m_5_89171'), null, '藤椒售价待核，不写默认固定价');
+assert.equal(C.Store.fixedPrice('m_m_5_32014'), null, '今朝醉售价待核，不写默认固定价');
 assert.equal(C.Store.fixedPrice('m_m_5_30835'), null, '代币商店物品不默认固定');
+
+// 1b. 旧版默认固定价迁移：用户没改过的 default:true（按梦江南交易行价写入）清掉，已核实的刷新为核实价；
+//     用户新增或改过的（default:false）与旧格式（无 default / 纯数字）原样保留。
+{
+  const legacy = JSON.parse(JSON.stringify(C.Store.state));
+  legacy.fixedPrices = {
+    m_m_5_89171: { v: 10.79, source: '主城炭火商', default: true, updatedAt: 1 },
+    m_m_5_10173: { v: 30, source: '主城针线商', default: true, updatedAt: 1 },
+    m_m_5_31995: { v: 7.5, source: '手动', default: false, updatedAt: 2 },
+    m_m_5_10172: { v: 4.4, source: '主城炭火商' },
+    m_m_5_10176: 12,
+    bairanxian: { v: 3.25, source: '主城针线商', default: true, updatedAt: 3 }
+  };
+  const migrated = C.Store.normalize(legacy);
+  assert.equal(migrated.fixedPrices.m_m_5_89171, undefined, '没改过的藤椒默认价（梦江南交易行价）清掉');
+  assert.equal(migrated.fixedPrices.m_m_5_10173, undefined, '没改过的百股线默认价清掉');
+  assert.deepEqual([migrated.fixedPrices.m_m_5_31995.v, migrated.fixedPrices.m_m_5_31995.default], [7.5, false], '用户改过的保留');
+  assert.equal(migrated.fixedPrices.m_m_5_10172.v, 4.4, '旧格式（无 default）保留');
+  assert.equal(migrated.fixedPrices.m_m_5_10176.v, 12, '纯数字旧格式保留');
+  assert.deepEqual([migrated.fixedPrices.bairanxian.v, migrated.fixedPrices.bairanxian.default], [3.2, true], '已核实的默认价刷新为核实价');
+  const again = C.Store.normalize(JSON.parse(JSON.stringify(migrated)));
+  assert.deepEqual(again.fixedPrices, migrated.fixedPrices, '迁移幂等');
+}
 
 // 2. 固定价优先于本服行情
 const bairan = C.Store.fixedPrice('bairanxian');
@@ -46,10 +80,12 @@ assert.equal(unit.source, 'fixed');
 assert.equal(unit.value, bairan.v);
 assert.ok(C.Store.price(SID, 'bairanxian').v > bairan.v, '测试服百染线行情应高于固定价');
 
-// 3. 手动校正固定物品会写回固定价，不写本服行情
+// 3. 手动校正固定物品会写回固定价（并标记为用户改过），不写本服行情
 const marketBefore = C.Store.price(SID, 'bairanxian').v;
 C.Store.setPrice(SID, 'bairanxian', 9.99);
 assert.equal(C.Store.fixedPrice('bairanxian').v, 9.99, '手动校正应更新固定价');
+assert.equal(C.Store.fixedPrice('bairanxian').default, false, '改过的默认价变成用户固定价');
+assert.equal(C.Store.normalize(JSON.parse(JSON.stringify(C.Store.state))).fixedPrices.bairanxian.v, 9.99, '改过的默认价迁移后保留');
 assert.equal(C.Store.price(SID, 'bairanxian').v, marketBefore, '不应改动本服行情价');
 
 // 4. 行情更新不影响固定价
@@ -64,7 +100,11 @@ assert.equal(C.Store.toggleFixedPrice('bairanxian', false), true);
 assert.equal(C.Store.fixedPrice('bairanxian'), null);
 assert.equal(C.Calc.unitCost('bairanxian', { serverId: SID, basis: 'market' }).source, 'vendor');
 assert.equal(C.Store.toggleFixedPrice('bairanxian', true), true);
-assert.ok(C.Store.fixedPrice('bairanxian'), '重新加入后应有固定价');
+assert.deepEqual([C.Store.fixedPrice('bairanxian').v, C.Store.fixedPrice('bairanxian').default], [3.2, false], '重新加入按核实售价写入用户固定价');
+// 售价待核的材料加入固定价时，来源标明是待核估价，不冒充核实售价。
+assert.equal(C.Store.toggleFixedPrice('m_m_5_89171', true), true);
+assert.match(C.Store.fixedPrice('m_m_5_89171').source, /待核估价/);
+C.Store.removeFixedPrice('m_m_5_89171');
 
 // 6. 删除后不会被 normalize 重新写回
 C.Store.removeFixedPrice('m_m_5_10176');
@@ -72,9 +112,9 @@ assert.equal(C.Store.fixedPrice('m_m_5_10176'), null);
 const normalized = C.Store.normalize(JSON.parse(JSON.stringify(C.Store.state)));
 assert.equal(normalized.fixedPrices.m_m_5_10176, undefined, '用户删除的默认项不应被重新写回');
 
-// 7. 恢复默认
+// 7. 恢复默认：只恢复已核实 NPC 售价的材料
 C.Store.resetFixedPrices();
-assert.equal(Object.keys(C.Store.state.fixedPrices).length, 40, '恢复默认后应回到 40 种');
+assert.equal(Object.keys(C.Store.state.fixedPrices).length, 2, '恢复默认后应回到已核实的 2 种');
 assert.ok(C.Store.fixedPrice('m_m_5_10176'), '恢复默认后炼火石应回来');
 
 // 8. 产物也可固定
@@ -136,4 +176,4 @@ try {
   C.Store.save = originalSave;
 }
 
-console.log('PASS: fixed prices default 40, priority, manual writeback, toggle, reset, output, auto sync never overwrites');
+console.log('PASS: fixed prices verified-only defaults, legacy default cleanup, priority, manual writeback, toggle, reset, output, auto sync never overwrites');

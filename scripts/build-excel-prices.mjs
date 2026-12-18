@@ -11,6 +11,8 @@
  *
  * 行情价：JX3BOX 本服报价 > 基准价（供技艺收益使用）
  * 突破价：JX3BOX 本服报价 > 突破快照（供突破路线使用，不回退基准价）
+ * 金币商店常驻物品（access-data.js c=gold）两列都按商店价，与网页同口径：已核实 NPC 售价 >
+ * 跨服最低报价（「售价待核」估价）；全服无报价时留空（缺价），不用基准价冒充商店价。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +34,7 @@ function loadGlobal(file, name) {
 
 const data = loadGlobal('assets/data.js', 'JX3Data');
 const bt = loadGlobal('assets/breakthrough-data.js', 'JX3Breakthrough');
+const access = loadGlobal('assets/access-data.js', 'JX3Access');
 const mapping = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/jx3-item-map.json'), 'utf8'));
 
 const servers = data.servers;
@@ -92,11 +95,31 @@ const quotes = data.serverPrices || {};
 const snapshots = bt.prices || {};
 const stonePrices = data.stonePrices || {};
 
+// 金币商店常驻物品的商店价；不是金币商店物品返回 null，0 表示售价待核且全服无报价（缺价）。
+function vendorPrice(catalogId) {
+  const a = catalogId && access.items && access.items[catalogId];
+  if (!a || !(a.t === 'vendor' || a.v) || (a.c && a.c !== 'gold')) return null;
+  const verified = Number(a.p);
+  if (verified > 0) return verified;
+  let min = 0;
+  for (const sid of serverIds) {
+    const v = Number(quotes[sid]?.[catalogId]) || 0;
+    if (v > 0 && (!min || v < min)) min = v;
+  }
+  return min;
+}
+
 const rows = [...master.values()].map((row) => {
   const market = {};
   const breakthrough = {};
+  const shop = vendorPrice(row.catalogId);
   for (let i = 0; i < servers.length; i++) {
     const sid = serverIds[i];
+    if (shop != null) {
+      market[sid] = shop > 0 ? Math.round(shop * 100) / 100 : null;
+      breakthrough[sid] = market[sid];
+      continue;
+    }
     const quote = row.catalogId ? Number(quotes[sid]?.[row.catalogId]) || 0 : 0;
     const snap = row.btIndex == null ? 0 : Number(snapshots[sid]?.[row.btIndex]) || 0;
     const stone = row.category === '五行石' ? Number(stonePrices[sid]?.[row.key]) || 0 : 0;

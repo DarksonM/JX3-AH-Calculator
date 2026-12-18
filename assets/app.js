@@ -617,6 +617,15 @@
     const A = window.JX3Access;
     return A && A.items ? A.items[itemId] || null : null;
   }
+  // 金币商店材料的提示：已核实 NPC 售价，或「NPC 可买·售价待核」（暂按跨服最低报价估算）。
+  function vendorTip(source, value, verified, verifiedAt) {
+    if (verified) return '商店可购 · ' + (source || '主城商店') + ' · 按已核实 NPC 售价 ' + U.fmt(value, 2) + ' 金计价' + (verifiedAt ? '（' + verifiedAt + ' 核实）' : '');
+    return 'NPC 可买·售价待核 · ' + (source || '主城商店') + ' · ' + (value > 0 ? '暂按跨服最低报价 ' + U.fmt(value, 2) + ' 金估算' : '全服暂无报价，按缺价处理');
+  }
+  function shopTip(itemId) {
+    const shop = Calc.shopPrice(itemId);
+    return shop ? vendorTip(shop.source, shop.value, shop.verified, shop.verifiedAt) : '';
+  }
   function quoteStateOf(item) {
     const sid = Store.state.serverId;
     const fixed = Store.fixedPrice(item.id);
@@ -625,8 +634,12 @@
     if (p.user) return { label: '手动', cls: 'user', title: '手动校准价格' };
     if (p.quote) return { label: '实价', cls: 'ok', title: '本服 JX3BOX 拍卖报价' };
     const a = accessOf(item.id);
-    if (a && a.c === 'token') return { label: '代币', cls: 'vendor', title: (a.s || '代币商店') + '：不能直接用金币商店价' };
-    if (a && (a.t === 'vendor' || a.v)) return { label: '商店', cls: 'vendor', title: a.s || '主城商店常驻' };
+    if (a && a.c === 'token') return { label: '代币', cls: 'vendor', title: (a.s || '代币商店') + '：不能直接用金币商店价，按行情价估算' };
+    if (a && a.c === 'limited') return { label: '限时', cls: 'vendor', title: (a.s || '限时商店') + '：限时商店，非常驻，按行情价估算' };
+    if (a && (a.t === 'vendor' || a.v)) {
+      const shop = Calc.shopPrice(item.id);
+      return { label: shop && shop.verified ? '商店' : 'NPC待核', cls: 'vendor', title: shopTip(item.id) || (a.s || '主城商店常驻') };
+    }
     if (p.v > 0) return { label: '示例', cls: 'seed', title: '无本服报价，回退目录示例价' };
     return { label: '缺价', cls: 'missing', title: '无报价且无目录价' };
   }
@@ -1764,7 +1777,7 @@
 
     if (!filtered.length) {
       html += '<div class="card-body">' + emptyState(rows.length ? '没有匹配的固定物品' : '还没有固定物品',
-        rows.length ? '调整搜索关键词。' : '点击「新增固定物品」添加，或恢复默认 40 种金币商店材料。',
+        rows.length ? '调整搜索关键词。' : '点击「新增固定物品」添加；「恢复默认」只写入已核实 NPC 售价的金币商店材料（当前 ' + Object.keys(C.defaultFixedPrices()).length + ' 种）。',
         '<button class="btn btn-sm btn-primary" data-action="fixed-add">新增固定物品</button>', 'coin') + '</div>';
     } else {
       html += '<div class="table-wrap tall"><table class="data"><thead><tr>' +
@@ -1779,7 +1792,7 @@
             '<td><span class="dim">' + (r.item.kind === 'product' ? '产物' : '材料') + '</span></td>' +
             '<td class="num"><input class="price-input sm" type="number" min="0" step="0.01" inputmode="decimal" value="' + U.esc(String(r.v)) + '" data-fixed-price="' + U.esc(r.id) + '" aria-label="' + U.esc(r.item.name) + ' 固定价（金）"></td>' +
             '<td>' + (r.def
-              ? '<span class="badge badge-info" title="首次使用时按商店价写入">默认 · ' + U.esc(r.source) + '</span>'
+              ? '<span class="badge badge-info" title="按已核实的 NPC 商店售价写入">默认 · ' + U.esc(r.source) + '</span>'
               : '<span class="badge badge-neutral" title="' + U.esc(r.source) + '">' + (r.source && r.source !== '手动' ? U.esc(r.source) : '手动') + '</span>') + '</td>' +
             '<td class="num" title="' + U.esc(tip) + '">' + r.recipes.length + '</td>' +
             '<td class="actions">' +
@@ -2194,7 +2207,7 @@
         '</tr>';
       }).join('') +
       '</tbody></table></div>' +
-      '<div class="card-foot"><span>实价=本服拍卖报价；商店=金币商店常驻；代币=天工币等代币商店，不套用金币价；示例=无报价回退目录价，仅兼容视图参与；缺价不补。</span><span class="spacer"></span><span>共 ' + allItems.length + ' 项 · 第 ' + page + ' / ' + totalPages + ' 页</span></div>' +
+      '<div class="card-foot"><span>实价=本服拍卖报价；商店=金币商店常驻且 NPC 售价已核实；NPC待核=NPC 可买但售价待核，计算暂按跨服最低报价估算；代币=天工币等代币商店、限时=冬至等限时商店，均按行情价估算；示例=无报价回退目录价，仅兼容视图参与；缺价不补。</span><span class="spacer"></span><span>共 ' + allItems.length + ' 项 · 第 ' + page + ' / ' + totalPages + ' 页</span></div>' +
       (totalPages > 1 ? '<div class="flex" style="justify-content:center;gap:8px;padding:12px">' +
         '<button class="btn btn-sm" data-filter="page" data-value="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>上一页</button>' +
         '<span class="tiny dim" style="align-self:center">第 ' + page + ' / ' + totalPages + ' 页</span>' +
@@ -2310,6 +2323,13 @@
     return '<span class="' + (value > 0 ? 'pos' : value < 0 ? 'neg' : '') + '">' + U.fmtSigned(value, digits == null ? 0 : digits) + '</span>';
   }
 
+  // 突破材料按 NPC 商店价时的标注：已核实售价 / 售价待核（暂按跨服最低报价估算）。
+  function btVendorNote(src) {
+    if (src === 'vendor') return ' · NPC 商店价';
+    if (src === 'vendor-pending') return ' · NPC 可买·售价待核（暂按跨服最低报价估算）';
+    return '';
+  }
+
   function btRecipeDetail(row, energyOnly) {
     const B = bt();
     const econ = row.econ;
@@ -2329,7 +2349,7 @@
         '<div class="bt-col"><h4>材料</h4>' +
         (econ.mats.length ? econ.mats.map(function (m) {
           return btLine(B.itemOf(m.idx).n + ' ×' + U.fmtInt(m.qty),
-            m.missing ? '缺价' : '单价 ' + U.fmt(m.unit, 2) + ' 金', U.fmt(m.sub, 0) + ' 金', m.missing ? 'warn' : '');
+            m.missing ? (m.src === 'vendor-pending' ? 'NPC 可买·售价待核 · 全服暂无报价' : '缺价') : '单价 ' + U.fmt(m.unit, 2) + ' 金' + btVendorNote(m.src), U.fmt(m.sub, 0) + ' 金', m.missing ? 'warn' : '');
         }).join('') : '<p class="tiny dim">无（采集）</p>') + '</div>' +
         '<div class="bt-col"><h4>产出</h4>' +
         econ.outs.map(function (o) {
@@ -2372,8 +2392,8 @@
         '<span class="chev">' + icon('chevronDown') + '</span></summary>' +
       '<div class="bt-detail"><div class="bt-cols"><div class="bt-col bt-col-wide">' +
         gate.items.map(function (it) {
-          const sub = it.recipe ? '自制：' + it.recipe.n + '（需 ' + it.recipe.l + ' 级' + (B.matsText(it.recipe, 3) ? '，' + B.matsText(it.recipe, 3) : '') + '）' : '交易行 / 采集';
-          return btLine(it.name + ' ×' + U.fmtInt(it.qty), sub + (it.missing ? ' · 本服缺价' : ' · 单价 ' + U.fmt(it.unit, 2) + ' 金'), it.missing ? '缺价' : U.fmt(it.sub, 0) + ' 金', it.missing ? 'warn' : '');
+          const sub = it.recipe ? '自制：' + it.recipe.n + '（需 ' + it.recipe.l + ' 级' + (B.matsText(it.recipe, 3) ? '，' + B.matsText(it.recipe, 3) : '') + '）' : (String(it.src || '').indexOf('vendor') === 0 ? 'NPC 商店' : '交易行 / 采集');
+          return btLine(it.name + ' ×' + U.fmtInt(it.qty), sub + (it.missing ? (it.src === 'vendor-pending' ? ' · 售价待核且全服暂无报价' : ' · 本服缺价') : ' · 单价 ' + U.fmt(it.unit, 2) + ' 金' + btVendorNote(it.src)), it.missing ? '缺价' : U.fmt(it.sub, 0) + ' 金', it.missing ? 'warn' : '');
         }).join('') +
       '</div></div><div class="bt-foot">合计 ' + U.fmt(gate.cost, 0) + ' 金；全按交易行约 ' + U.fmt(gate.marketCost, 0) + ' 金。任务奖励材料不可提交。任务接口未列普通奖励，脚本奖励尚未核实，收益未计入奖励。</div></div></details>';
   }
@@ -2439,6 +2459,15 @@
     (r.gates || []).forEach(function (g) { g.items.forEach(function (i) { if (i.src === 'fixed' || i.src === 'manual') userPriced.push(i.name + (i.src === 'fixed' ? '（固定）' : '（手动）')); }); });
     userPriced = userPriced.filter(function (n, i, a) { return a.indexOf(n) === i; });
     var priceNote = userPriced.length ? '按你的价格计算 ' + userPriced.length + ' 项：' + U.esc(userPriced.slice(0, 3).join('、')) + (userPriced.length > 3 ? ' 等' : '') : '';
+    // NPC 可买但售价待核的材料：提示暂按跨服最低报价估算
+    var vendorPending = [];
+    r.levels.forEach(function (row) {
+      if (!row.econ) return;
+      (row.econ.mats || []).forEach(function (m) { if (m.src === 'vendor-pending') vendorPending.push(B.itemOf(m.idx).n); });
+    });
+    (r.gates || []).forEach(function (g) { g.items.forEach(function (i) { if (i.src === 'vendor-pending') vendorPending.push(i.name); }); });
+    vendorPending = vendorPending.filter(function (n, i, a) { return a.indexOf(n) === i; });
+    var vendorNote = vendorPending.length ? 'NPC 可买·售价待核 ' + vendorPending.length + ' 项（' + U.esc(vendorPending.slice(0, 3).join('、')) + (vendorPending.length > 3 ? ' 等' : '') + '）暂按跨服最低报价估算' : '';
     var leadLabel = '合计收益';
     var leadValue = btProfit(t.total);
     var leadUnit = '金';
@@ -2447,7 +2476,7 @@
         '<strong class="' + (strategy === 'gold' ? (t.total > 0 ? 'pos' : t.total < 0 ? 'neg' : '') : '') + '">' + leadValue + '</strong><span class="u">' + leadUnit + '</span></div>' +
         '<div class="bt-summary-facts">' + headMetrics.join('') + '</div></div>' +
       '<div class="bt-summary-row bt-summary-sub"><div class="bt-chips">' + phaseChips + '</div>' +
-        '<div class="bt-summary-hint">' + [priceNote, meta.hints && meta.hints[skillId] ? '刷经验：' + U.esc(meta.hints[skillId]) : ''].filter(Boolean).join(' · ') + '</div></div>' +
+        '<div class="bt-summary-hint">' + [priceNote, vendorNote, meta.hints && meta.hints[skillId] ? '刷经验：' + U.esc(meta.hints[skillId]) : ''].filter(Boolean).join(' · ') + '</div></div>' +
       '</div></section></div>';
 
     html += '<div class="grid section-gap"><section class="card col-12"><div class="card-head"><div class="card-head-main">' +
@@ -2469,7 +2498,7 @@
     html += '<div class="grid section-gap"><section class="card col-12"><div class="card-head"><div><h2 class="card-title">八技艺横评</h2><p class="card-sub">' + (strategy === 'gold' ? '按合计收益（净花费）从高到低排序' : '按总精力从少到多排序') + '</p></div></div><div class="table-wrap"><table class="data compact"><thead><tr><th>#</th><th>技艺</th><th class="num">总精力</th><th class="num">次数</th>' + (strategy === 'gold' ? '<th class="num">突破材料</th><th class="num">合计收益</th>' : '') + '</tr></thead><tbody>' + sum.map(function (x, i) { return '<tr class="clickable" data-bt-skill="' + U.esc(x.skillId) + '" tabindex="0"><td>' + (x.enough ? i + 1 : '待补全') + '</td><td>' + U.esc(x.name) + '</td><td class="num">' + U.fmtInt(x.energy) + '</td><td class="num">' + U.fmtInt(x.crafts) + '</td>' + (strategy === 'gold' ? '<td class="num">' + U.fmt(x.gateCost, 0) + '</td><td class="num">' + btProfit(x.total) + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div></section></div>';
 
     html += '<div class="grid section-gap"><section class="card col-12"><div class="card-body">' +
-      notice('经验模型：' + U.esc(meta.expModel.description) + '。1→30 为八技艺共用实测，30→50 已按采集/制造分表；30 级后采集与制造统一 1 精力 = 2 经验（30 级前采集按 40 精力 = 128 经验）。突破材料与门槛来自 JX3BOX 攻略与成就库，配方数据来自技艺接口，优先使用本服脚本 JX3BOX 报价；你开启「固定」或手动校准过的物品按你的价格计算（有价无市的品类建议设为固定价），无报价时不使用示例价或跨服回退；产出按拍卖价成交估算，未计市场深度；暴击率可在设置中填，量产会压低实际成交价。', 'info') +
+      notice('经验模型：' + U.esc(meta.expModel.description) + '。1→30 为八技艺共用实测，30→50 已按采集/制造分表；30 级后采集与制造统一 1 精力 = 2 经验（30 级前采集按 40 精力 = 128 经验）。突破材料与门槛来自 JX3BOX 攻略与成就库，配方数据来自技艺接口，优先使用本服脚本 JX3BOX 报价；你开启「固定」或手动校准过的物品按你的价格计算（有价无市的品类建议设为固定价）；NPC 金币商店可买的材料按商店价买入（售价待核的暂按跨服最低报价估算）；无报价时不使用示例价或跨服回退；产出按拍卖价成交估算，未计市场深度；暴击率可在设置中填，量产会压低实际成交价。', 'info') +
       '<p class="tiny dim">数据版本 ' + U.esc(meta.version) + ' · 目录报价 ' + U.esc(String(DATA.meta.priceUpdatedAt || '')) + ' · 突破报价 ' + U.esc(String(meta.priceUpdatedAt || '')) + ' · 参考：' +
       '<a href="https://www.jx3box.com/bps/109793" target="_blank" rel="noopener">JX3BOX 生活技艺升级攻略 ' + icon('external') + '</a></p>' +
       '</div></section></div>';
@@ -5592,12 +5621,17 @@
               : m.source === 'craft'
                 ? '<span class="badge badge-info" title="按自制成本计价">自制</span>'
                 : m.vendor
-                  ? '<span class="badge badge-info" title="商店可购 · ' + U.esc(m.vendorSource || '主城商店') + ' · 按商店固定价计价">商店</span>'
+                  ? (m.vendorVerified
+                    ? '<span class="badge badge-info" title="' + U.esc(vendorTip(m.vendorSource, m.unit, true, m.vendorVerifiedAt)) + '">商店</span>'
+                    : '<span class="badge badge-warning" title="' + U.esc(vendorTip(m.vendorSource, m.unit, false)) + '">NPC 可买·售价待核</span>') +
+                    (m.unit > 0 ? ' <span class="tiny dim">' + (m.vendorVerified ? '' : '估 ') + U.fmt(m.unit, 2) + '</span>' : '')
                   : m.token
-                    ? '<span class="badge badge-neutral" title="代币商店 · 不能直接用金币商店价，按行情价估算">代币</span>'
-                    : m.manual
-                      ? '<span class="badge badge-neutral" title="手动校准价优先">手动</span>'
-                      : '<span class="dim tiny">市场</span>';
+                    ? '<span class="badge badge-neutral" title="' + U.esc((m.accessSource || '天工币商店（代币）') + ' · 代币商店，不能直接用金币商店价，按行情价估算') + '">代币</span>'
+                    : m.limited
+                      ? '<span class="badge badge-neutral" title="' + U.esc((m.accessSource || '限时商店') + ' · 限时商店，非常驻，按行情价估算') + '">限时</span>'
+                      : m.manual
+                        ? '<span class="badge badge-neutral" title="手动校准价优先">手动</span>'
+                        : '<span class="dim tiny">市场</span>';
             return '<tr><td>' + U.esc(m.name) + (m.missing ? ' <span class="badge badge-warning">缺价</span>' : '') + '</td>' +
               '<td class="num">' + m.qty + '</td><td class="num">' + priceInput(m.itemId, { sm: true }) + '</td>' +
               '<td>' + fixedSwitch(m.itemId) + '</td>' +
@@ -5605,6 +5639,9 @@
           }).join('') + '</tbody></table></div>';
         if (c.materials.some(function (m) { return m.fixed || m.vendor; })) {
           html += '<p class="tiny dim" style="margin-top:8px">打开「固定」开关后，该物品按固定价计价，不随行情更新；在固定物价页可统一增删改。</p>';
+        }
+        if (c.materials.some(function (m) { return m.vendor && m.vendorPending; })) {
+          html += '<p class="tiny dim" style="margin-top:4px">「NPC 可买·售价待核」：可在 NPC 商店直接买，但还没有核实真实售价，暂按跨服最低报价估算（个别服的占位高价不影响）；知道实际售价时可打开「固定」开关填入。</p>';
         }
       }
       if (parts.length) {
@@ -6247,7 +6284,7 @@
       case 'fixed-reset': {
         confirmDialog({
           title: '恢复默认固定价？',
-          message: '将把固定物价恢复为默认的金币商店材料与当前目录价，你手动新增或修改的固定价会被覆盖。',
+          message: '将把固定物价恢复为默认：只保留已核实 NPC 售价的金币商店材料（当前 ' + Object.keys(C.defaultFixedPrices()).length + ' 种），你手动新增或修改的固定价会被清除。',
           confirmText: '恢复默认',
           danger: true,
           onConfirm: function () {

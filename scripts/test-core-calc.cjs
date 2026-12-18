@@ -97,9 +97,11 @@ const SID = C.Store.state.serverId;
 }
 
 // 5. 统计：固定价计入已定价，且不算缺价/示例价。
+//    默认固定价现在只收录已核实 NPC 售价（目前 0 种），这里只剩前面 1/3/4 手动设的 3 项固定价。
 {
   const stats = C.Calc.stats(SID);
-  assert.ok(stats.fixed >= 40, '默认固定价至少 40 项');
+  assert.equal(stats.fixed, Object.keys(C.Store.state.fixedPrices).length, '固定价全部计入');
+  assert.ok(stats.fixed >= 3, '本测试前面设置的 3 项固定价都计入');
   assert.ok(stats.user + stats.fixed <= stats.total, '已定价不超过总数');
   assert.ok(stats.calibrated > 0, '已定价比例大于 0');
 }

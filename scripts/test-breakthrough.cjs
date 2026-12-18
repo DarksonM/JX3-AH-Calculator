@@ -176,6 +176,32 @@ function fixture() {
   assert.deepEqual(at(4), [5, 'breakthrough-jx3box'], 'the id-derived key is ignored when gameKey exists');
 }
 {
+  // 商店口径：金币商店材料 / 晋秩材料买入按已核实 NPC 售价；未核实时按目录各服报价最低值估算（售价待核），
+  // 全服无报价为缺价；用户手动价仍优先；代币商店按行情；产出卖价和「全按交易行」参考价不变。
+  const { cat, bt, state } = fixture();
+  cat.serverPrices.other = { [named[0].id]: 3, [named[2].id]: 6 };
+  const access = { items: { [named[0].id]: { t: 'vendor', v: 1, c: 'gold', s: '测试商店' }, [named[2].id]: { c: 'gold', s: '测试商店' } } };
+  const model = createModel(bt, cat, () => state, () => access);
+  const buy = (i) => [model.buyPriceOfIndex(i).v, model.buyPriceOfIndex(i).src];
+  assert.deepEqual(buy(0), [3, 'vendor-pending'], 'pending vendor material uses the cross-server minimum');
+  assert.equal(model.priceOfIndex(0).v, 5, 'the market/sale price is unchanged');
+  const r = model.analyze('duanzao', 'gold', 'mid');
+  assert.deepEqual([r.levels[0].econ.mats[0].unit, r.levels[0].econ.mats[0].src], [3, 'vendor-pending'], 'recipe materials are bought at the vendor estimate');
+  assert.deepEqual([r.gates[0].items[0].unit, r.gates[0].items[0].src, r.gates[0].items[0].market], [6, 'vendor-pending', 7], 'gate items too; the market column stays the plain quote');
+  access.items[named[0].id].p = 2;
+  assert.deepEqual(buy(0), [2, 'vendor'], 'a verified NPC price wins');
+  state.prices = { test: { [named[0].id]: { v: 9 } } };
+  assert.deepEqual(buy(0), [9, 'manual'], 'a manual price still overrides the vendor price');
+  state.prices = {};
+  access.items[named[0].id].c = 'token';
+  assert.deepEqual(buy(0), [5, 'catalog-jx3box'], 'token shops are priced at the market quote');
+  access.items[named[0].id].c = 'gold';
+  delete access.items[named[0].id].p;
+  delete cat.serverPrices.test[named[0].id];
+  delete cat.serverPrices.other[named[0].id];
+  assert.deepEqual(buy(0), [null, 'vendor-pending'], 'no quote on any server means missing, not the snapshot');
+}
+{
   const { model, bt } = fixture();
   bt.recipes[0].o[0] = [1, 1, 5, .5];
   bt.recipes.splice(1);

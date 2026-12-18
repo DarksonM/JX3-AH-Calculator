@@ -237,7 +237,7 @@ function RouteDetail(props) {
           {econ.mats.map(function (m, i) {
             return (
               <View className='bt-line' key={i}>
-                <Text className='n'>{itemOf(m.idx).n} ×{fmtInt(m.qty)}</Text>
+                <Text className='n'>{itemOf(m.idx).n} ×{fmtInt(m.qty)}{m.src === 'vendor-pending' ? '（NPC 可买·售价待核，暂按跨服最低报价估算）' : m.src === 'vendor' ? '（NPC 商店价）' : ''}</Text>
                 <Text className={'v ' + (m.missing ? 'warn' : '')}>{m.missing ? '缺价' : fmt(m.unit, 2)}</Text>
               </View>
             );
@@ -284,6 +284,7 @@ function GateBlock(props) {
                 <View className='bt-line-main'>
                   <Text className='n'>{it.name} ×{fmtInt(it.qty)}</Text>
                   {it.recipe ? <Text className='tiny dim'>自制：{it.recipe.n}</Text> : null}
+                  {String(it.src || '').indexOf('vendor') === 0 ? <Text className='tiny dim'>{it.src === 'vendor-pending' ? 'NPC 可买·售价待核（暂按跨服最低报价估算）' : 'NPC 商店价'}</Text> : null}
                 </View>
                 <Text className='v'>{it.missing ? '缺价' : fmt(it.sub, 0)}</Text>
               </View>

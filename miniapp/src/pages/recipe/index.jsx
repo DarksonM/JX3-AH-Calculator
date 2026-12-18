@@ -467,8 +467,11 @@ function Recipe() {
                       <Text className='v2-row-nm'>{m.name}</Text>
                       {m.missing ? <Text className='v2-tag warn'>缺价</Text> : null}
                       {m.source === 'craft' ? <Text className='v2-tag info'>自制</Text> : null}
+                      {m.vendor ? <Text className={'v2-tag ' + (m.vendorVerified ? 'info' : 'warn')}>{m.vendorVerified ? 'NPC 商店' : 'NPC 可买·售价待核'}</Text> : null}
+                      {m.token ? <Text className='v2-tag'>代币</Text> : null}
+                      {m.limited ? <Text className='v2-tag'>限时</Text> : null}
                     </View>
-                    <Text className='v2-row-ds'>数量 {m.qty} · 计入 {fmt(m.unit, 2)} 金</Text>
+                    <Text className='v2-row-ds'>数量 {m.qty} · 计入 {fmt(m.unit, 2)} 金{m.vendor && m.vendorPending && m.unit > 0 ? ' · 暂按跨服最低报价 ' + fmt(m.unit, 2) + ' 金估算' : ''}{m.token || m.limited ? ' · ' + (m.accessSource || '') + ' · 按行情价估算' : ''}</Text>
                   </View>
                   <View style={{ textAlign: 'right' }}>
                     <PriceInput value={p.missing ? '' : p.v} onSave={function (v) { savePrice(m.itemId, v); }} />
@@ -479,6 +482,9 @@ function Recipe() {
             })}
           </View>
           <View className='v2-card-pad' style={{ marginTop: '16rpx', background: 'var(--card)', border: '1rpx solid var(--border)' }}>
+            {calc.materials.some(function (m) { return m.vendor && m.vendorPending; }) ? (
+              <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>「NPC 可买·售价待核」：可在 NPC 商店直接买，但还没有核实真实售价，暂按跨服最低报价估算；知道实际售价时可直接改价。</View>
+            ) : null}
             <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>成本构成</View>
             {parts.map(function (p, i) {
               return (

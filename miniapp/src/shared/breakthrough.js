@@ -1,6 +1,7 @@
 /* 突破升级小程序适配：与 Web 使用同一计算模型。 */
 import BT from './breakthrough.json';
 import catalog from './catalog.json';
+import access from './access.json';
 import createBreakthrough from './breakthrough-model';
 export { BT };
 export const SKILL_IDS = ['shennong', 'caijin', 'paoding', 'duanzao', 'fengren', 'zhiyao', 'pengren', 'zijiang'];
@@ -10,7 +11,7 @@ function model(state, serverId) {
   let models = cache.get(state);
   if (!models) { models = {}; cache.set(state, models); }
   const sid = serverId || state.serverId;
-  if (!models[sid]) models[sid] = createBreakthrough(BT, catalog, function () { return Object.assign({}, state, { serverId: sid }); });
+  if (!models[sid]) models[sid] = createBreakthrough(BT, catalog, function () { return Object.assign({}, state, { serverId: sid }); }, access);
   return models[sid];
 }
 export function analyze(state, skillId, strategy, serverId, mode) { return model(state, serverId).analyze(skillId, strategy, mode); }

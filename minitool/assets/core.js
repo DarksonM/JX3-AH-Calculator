@@ -131,7 +131,8 @@
   /* ------------------------------------------------------------------ */
   /* 状态                                                               */
   /* ------------------------------------------------------------------ */
-  // 默认固定价：配方里金币商店可购的材料，首次使用时写入本机固定价表。
+  // 默认固定价：只收录已核实 NPC 售价的金币商店材料（item-access-source.json 的 vendorPrices）。
+  // 旧版把梦江南交易行价（base）当商店价写进默认固定价；normalize 会清掉用户没改过的这些默认项。
   // 之后行情更新只改 base/serverPrices，不会覆盖这份用户数据。
   function defaultFixedPrices() {
     const out = {};
@@ -143,13 +144,18 @@
       (r.materials || []).forEach(function (m) { if (m && m.item) used[m.item] = true; });
     });
     Object.keys(used).forEach(function (id) {
-      const a = A.items[id];
-      if (!a || a.c !== 'gold') return;
-      const item = CANON[id];
-      const v = Number(item && (item.shopPrice != null ? item.shopPrice : item.base));
-      if (v > 0) out[id] = { v: U.round(v, 2), source: a.s || '主城商店', default: true };
+      const v = U.round(verifiedShopPrice(id), 2);
+      if (v > 0) out[id] = { v: v, source: A.items[id].s || '主城商店', default: true };
     });
     return out;
+  }
+
+  // 已核实的 NPC 商店售价（金）；只有金币商店常驻物品才有。
+  function verifiedShopPrice(itemId) {
+    const a = accessOf(itemId);
+    if (!a || (a.t !== 'vendor' && !a.v) || (a.c && a.c !== 'gold')) return 0;
+    const p = Number(a.p);
+    return p > 0 ? p : 0;
   }
 
   // 目录去重后旧物品 ID 的别名（meta.itemAliases：旧 ID → 保留 ID）。
@@ -287,13 +293,20 @@
         const cleanFixed = {};
         Object.keys(state.fixedPrices).forEach(function (id) {
           const f = state.fixedPrices[id];
-          const v = U.round(f && typeof f === 'object' ? f.v : f, 2);
+          const isDefault = !!(f && typeof f === 'object' && f.default);
+          let v = U.round(f && typeof f === 'object' ? f.v : f, 2);
+          // 用户没改过的默认项（default:true）：旧版按梦江南交易行价写入，没有核实售价的一律清掉；
+          // 已核实 NPC 售价的按最新核实值刷新。用户新增或改过的固定价（default:false / 旧格式）原样保留。
+          if (isDefault) {
+            v = U.round(verifiedShopPrice(id), 2);
+            if (!(v > 0)) return;
+          }
           if (!Number.isFinite(v) || !(v > 0)) return;
           if (!CANON[id] && !(state.items || []).some(function (i) { return i.id === id; })) return;
           cleanFixed[id] = {
             v: v,
             source: String((f && f.source) || '手动'),
-            default: !!(f && f.default),
+            default: isDefault,
             updatedAt: Number(f && f.updatedAt) || Date.now()
           };
         });
@@ -420,8 +433,10 @@
       if (!itemOf(itemId)) return false;
       const calc = this.price(this.state.serverId, itemId);
       const shop = calc.user ? null : shopPriceOf(itemId);
-      const v = shop ? shop.value : calc.v;
-      return this.setFixedPrice(itemId, v, shop ? (shop.source || '商店') : '手动');
+      const useShop = !!(shop && shop.value > 0);
+      const v = useShop ? shop.value : calc.v;
+      const source = useShop ? (shop.source || '商店') + (shop.verified ? '' : ' · 待核估价') : '手动';
+      return this.setFixedPrice(itemId, v, source);
     },
 
     resetFixedPrices: function () {
@@ -674,16 +689,33 @@
     return A && A.items ? (A.items[itemId] || null) : null;
   }
 
-  // 商店固定价：物品被标记为商店可购时，优先使用数据里的 shopPrice；
-  // 没有单独商店价时回退目录基准价 base（项目既有口径）。
+  // 商店价（vendor-first）：只用于金币商店常驻物品（access.c=gold）。
+  // - 已核实的 NPC 售价（item-access-source.json → vendorPrices → access.p）最优先；
+  // - 没有核实售价时为「NPC 可买·售价待核」，暂按该物品跨服最低的已接受报价估算；
+  // - 全服都没有报价时 value 为 null，按缺价处理，不再退回梦江南 base（那是交易行价，不是商店价）。
+  // 代币 / 限时商店返回 null：按行情价估算，只在界面标注来源。
   function shopPriceOf(itemId) {
     const a = accessOf(itemId);
-    if (!a || (a.t !== 'vendor' && !a.v) || a.c === 'token') return null;
-    const item = CANON[itemId] || itemOf(itemId);
-    if (!item) return null;
-    const p = Number(item.shopPrice != null ? item.shopPrice : item.base);
-    if (!(p > 0)) return null;
-    return { value: p, source: a.s || '主城商店', access: a };
+    if (!a || (a.t !== 'vendor' && !a.v) || (a.c && a.c !== 'gold')) return null;
+    const source = a.s || '主城商店';
+    const verified = Number(a.p);
+    if (verified > 0) {
+      return { value: verified, source: source, access: a, verified: true, pending: false, verifiedAt: a.pv || '', note: a.ps || '' };
+    }
+    const estimate = crossServerMinQuote(itemId);
+    return { value: estimate > 0 ? estimate : null, source: source, access: a, verified: false, pending: true, estimate: estimate > 0 ? estimate : null };
+  }
+
+  // 「售价待核」的估价：该物品在各服已接受拍卖报价（DATA.serverPrices）中的最低值。
+  // NPC 售价把各服报价锚在同一水平，个别服的占位高价不影响最小值。
+  function crossServerMinQuote(itemId) {
+    const all = DATA.serverPrices || {};
+    let min = 0;
+    Object.keys(all).forEach(function (sid) {
+      const v = Number(all[sid] && all[sid][itemId]);
+      if (v > 0 && (!min || v < min)) min = v;
+    });
+    return min;
   }
 
   function outputSettings() {
@@ -724,15 +756,16 @@
         value: market.v, market: market.v, source: 'market', recipeId: null,
         missing: !(market.v > 0), seed: market.seed, manual: !!market.user
       };
-      const shop = shopPriceOf(itemId);
-      // 商店可购：默认优先商店固定价；「取最低」口径下再和本服行情比低。
-      // 手动校准价优先，不被商店价覆盖。
+      // 金币商店：已核实售价 > 待核估价（跨服最低报价）；手动校准价优先，不被商店价覆盖。
+      // 「取最低」口径下再和本服行情比低；待核且全服无报价时按缺价处理，不退回交易行 base。
+      const shop = market.user ? null : shopPriceOf(itemId);
       let base = marketBase;
-      if (shop && !market.user && (opts.basis !== 'min' || shop.value <= market.v || !(market.v > 0))) {
+      if (shop && (!(shop.value > 0) || opts.basis !== 'min' || shop.value <= market.v || !(market.v > 0))) {
         base = {
-          value: shop.value, market: market.v, source: 'vendor', recipeId: null,
-          missing: false, seed: false, vendor: true, vendorSource: shop.source,
-          shop: shop.value, manual: false
+          value: shop.value > 0 ? shop.value : 0, market: market.v, source: 'vendor', recipeId: null,
+          missing: !(shop.value > 0), seed: false, vendor: true, vendorSource: shop.source,
+          vendorVerified: !!shop.verified, vendorPending: !!shop.pending, vendorVerifiedAt: shop.verifiedAt || '',
+          shop: shop.value > 0 ? shop.value : null, manual: false
         };
       }
       if (opts.basis !== 'min' || !Store.state) return base;
@@ -780,7 +813,11 @@
             source: uc.source, recipeId: uc.recipeId,
             missing: uc.missing, seed: uc.seed,
             vendor: !!uc.vendor, vendorSource: uc.vendorSource || null,
+            vendorVerified: !!uc.vendorVerified, vendorPending: !!uc.vendorPending,
+            vendorVerifiedAt: uc.vendorVerifiedAt || '',
             token: !!(access && access.c === 'token'),
+            limited: !!(access && access.c === 'limited'),
+            accessSource: access && (access.t === 'vendor' || access.v) ? (access.s || '') : '',
             fixed: !!uc.fixed, fixedSource: uc.fixedSource || null,
             shop: uc.shop != null ? uc.shop : null, manual: !!uc.manual
           });
@@ -1032,6 +1069,7 @@
     itemsOfSkill: itemsOfSkill,
     recipesOfSkill: recipesOfSkill,
     SEED_TS: SEED_TS,
-    seedTimestamp: seedTimestamp
+    seedTimestamp: seedTimestamp,
+    defaultFixedPrices: defaultFixedPrices
   };
 })();

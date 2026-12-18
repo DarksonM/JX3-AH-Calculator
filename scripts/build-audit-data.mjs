@@ -5,7 +5,8 @@
  *
  *   node scripts/build-audit-data.mjs
  *
- * 口径：购买优先、缺货自造；商店辅料按目录价；成品/非商店材料缺报价不算落地。
+ * 口径：购买优先、缺货自造；金币商店材料按商店价（已核实 NPC 售价，否则按跨服最低报价估算「售价待核」）；
+ * 成品/非商店材料缺报价不算落地。
  * 这是一次构建期计算，不在浏览器里跑 154×17×30。
  *
  * 内存：逐个小时快照流式处理，只保留每服/每配方的累计统计和最后一个快照。
@@ -107,8 +108,10 @@ function paperEval(recipe, point) {
     if (Number(c) > 0) return Number(c);
     return Number(itemById[id] && itemById[id].base) || 0;
   };
+  // 材料买入：金币商店物品按商店价（已核实售价 / 待核估价），与 JX3Profit 同口径。
+  const buyPriceOf = (id) => P.vendorPrice(point, id) || priceOf(id);
   let cost = Number(recipe.fee) || 0;
-  for (const m of recipe.materials || []) cost += priceOf(m.item) * Number(m.qty);
+  for (const m of recipe.materials || []) cost += buyPriceOf(m.item) * Number(m.qty);
   let gross = 0;
   for (const o of recipe.outputs || []) {
     // 区间产量取中点；目录里的 qty 在部分生成脚本中是 qtyMin。
@@ -131,8 +134,8 @@ function blockedByOf(recipe, point) {
   if (!(Number(point.quotes && point.quotes[out.item]) > 0)) arr.push(itemById[out.item] ? itemById[out.item].name : out.item);
   for (const m of recipe.materials || []) {
     if (Number(point.quotes && point.quotes[m.item]) > 0) continue;
-    const a = A.items && A.items[m.item];
-    if (a && (a.t === 'vendor' || a.v)) continue;
+    // 有商店价（已核实或待核估价）的金币商店材料不算卡点；代币/限时商店与普通材料一样看报价。
+    if (P.vendorPrice(point, m.item)) continue;
     const sub = recipeByOutput[m.item];
     if (sub) { arr.push((itemById[m.item] ? itemById[m.item].name : m.item) + '（需自产）'); continue; }
     arr.push(itemById[m.item] ? itemById[m.item].name : m.item);
